@@ -211,3 +211,10 @@ Mainline 7.2.0 RAM-boots on the phone with a USB-NCM shell (ABL DTB shim, efifb 
 - https://github.com/useraccessdenied/bitra-mainline (tooling, docs 18–20, patches)
 - https://github.com/useraccessdenied/linux-sm8250-realme-bitra (kernel fork, branch `bitra`)
 Local checkout of the kernel stays at roms/mainline/linux (untracked here). This repo keeps only the Droidian/LineageOS work.
+
+## 2026-11-22 — Alpine on mainline, hardware tracker
+Mainline 7.2.0 now boots into Alpine 3.24 from `userdata` (Droidian install wiped by the owner's decision; `boot` still holds the Droidian image as recovery path). Display console, touch, Wi-Fi,
+USB-NCM/SSH, battery gauge (BQ28Z610 on i2c16), thermal zones, RTC offset clock all verified; charger deliberately not driven. Fault-injection sweep found and fixed two more msm lifetime bugs
+(`irq_requested`, `rpm_enabled`) and is parked. Everything is in bitra-mainline: `README.md`, `docs/25-alpine-rootfs.md`, `docs/26-battery-charger.md`, **`docs/27-hardware-status.md`** (per-hardware tracker),
+`docs/24-upstream-candidates.md`. Lessons recorded there: Alpine busybox lacks telnetd/udhcpd (busybox-extras), the boot image truncates the kernel cmdline, `/run` must be tmpfs after switch_root,
+`bitra-agent put` fails near 2 GiB.

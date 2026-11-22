@@ -39,6 +39,14 @@ Long-term goal: custom ROMs (LineageOS first), then Linux ports (Droidian/Halium
 Status: LineageOS A16 and A17 built and verified on the device. **Droidian (Phosh) boots and runs**: touch, audio, Wi-Fi,
 auto-brightness work; open issues are Bluetooth toggle/name, a Wi-Fi route workaround and the boot splash gap (see docs/17).
 
+## Mainline Linux (current focus)
+Mainline 7.2.0 runs **Alpine Linux from the phone's `userdata`** (display console, touch, Wi-Fi, USB/SSH shells, battery gauge), RAM-booted for now.
+It lives in its own repos: tooling/docs/hardware status tracker in <https://github.com/useraccessdenied/bitra-mainline> (start with `docs/27-hardware-status.md`),
+kernel in <https://github.com/useraccessdenied/linux-sm8250-realme-bitra> (branch `bitra`). The local kernel checkout stays at `roms/mainline/linux` (untracked here).
+**Note:** installing Alpine wiped the Droidian install on `userdata`; the Droidian boot image is still in `boot` (its initrd gives the recovery shell and `to-fastboot`).
+To get Droidian back, rebuild/flash `userdata` with `scripts/build_droidian_install.py` and `fastboot -S 64M flash userdata userdata.img` (docs/16, docs/17; the `-S 64M` chunking matters,
+a plain sparse flash silently lost data).
+
 ## Droidian port (where things live)
 - **Kernel**: separate tree/branch, NOT the Lineage kernels — branch `droidian` of
   [useraccessdenied/android_kernel_realme_sm8250-axion](https://github.com/useraccessdenied/android_kernel_realme_sm8250-axion/tree/droidian)
