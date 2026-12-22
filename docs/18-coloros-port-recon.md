@@ -1,0 +1,29 @@
+# ColorOS port recon (2026-12-23)
+
+Goal (owner): port ColorOS 17 (Android 17, "Fluid Design", frosted/Liquid-Glass-like UI) to the Realme GT Neo 2 (RMX3370, bitra).
+
+## Reference: Sai's ColorOS 16 port for RMX3370
+- File: `ref/coloros16-saichaitanya/ColorOS16.0.10_RMX3370.zip` (moved here from `~/projects/bitra/`; 6.8 GB; sha256 in `SHA256SUMS`, 3559c386...cdd5).
+  Unpacked with `android/scripts/unpack_blockota.py` into `ref/coloros16-saichaitanya/extracted/*.img` (all EROFS); file trees via `fsck.erofs --extract` in `ref/coloros16-saichaitanya/props/`. Both are derived data, re-creatable from the zip.
+- It is a full block OTA (recovery install, dynamic-partition op list), not a source tree. Banner: "ColorOS 16 / OxygenOS 16, Official Port for realme GT Neo 2, Maintained by Sai".
+- `META-INF/com/android/metadata` is STALE (still the stock A13 OTA RMX3370_11.F.16, Jan 2024). Do not trust it.
+- Real contents (from the images' build.prop):
+  - system/system_ext = generic Oplus "ossi" image, Android 16 (SDK 36, BP2A.250605.015), security patch 2026-08-01, built 2026-08-11. oplusrom V16.1.0 (display string patched to "16.0.10 | BlameSai").
+  - my_product/my_stock/my_region/my_manifest/my_heytap/my_bigball/my_carrier/my_engineering: ColorOS 16.1 for RMX3370, my_product type 2169A, my_stock export_OPPO. my_manifest declares RMX3370 / RE879AL1.
+  - vendor = STOCK Android 12 kona vendor (`qti/kona/kona:12/RKQ1.211119.001`, oplus base 10.3.00113103.2024101417373727785368). odm is RE879AL1 (OPPO).
+  - firmware-update/*.img (abl, aop, modem, tz, xbl, ...) are the stock 2023-24 firmware, unchanged. boot.img and dtbo.img are rebuilt 2026-09-20 by the porter.
+- So the recipe is: keep stock vendor+odm+firmware, replace system/system_ext/product/my_* with a newer Oplus ossi + my_* set, rebuild boot/dtbo to match.
+
+## What it means for ColorOS 17
+- ColorOS 17 = Android 17, announced 2026-09-17 (China), global rollout from 2026-10-13, first on Find X10 / OnePlus 16 (web reports; not verified against Oplus). Shared across Oppo/OnePlus/Realme.
+- Because Oplus ships a generic ossi system image, a port needs a donor ColorOS 17 firmware package (system, system_ext, product, my_*). We have none yet. A Qualcomm Oplus device with a 17 build is needed.
+- UNVERIFIED risks, check before committing to the plan:
+  1. Android 17 framework vs the A12 (FCM level 5) vendor: does 17 still accept a vendor frozen at A12, or does the donor's ossi need a compat shim? Sai's A16-on-A12 works, A17 is the open question.
+  2. Kernel: stock kona kernel is 5.4. Check the A17 minimum kernel / GKI requirement for the framework.
+  3. Our own LineageOS A16/A17 trees already boot on this vendor (android/roms/lineageos), a useful baseline for 1 and 2.
+  4. Oplus-specific HAL/service dependencies in the new my_* (display/HWC, fingerprint UDFPS, audio ACDB, modem) versus the A12 odm/vendor.
+
+## Next steps (proposed)
+1. Diff Sai's tree against stock A13 RMX3370 (system props, init rc, SELinux, vintf) to list what the porter changed (patches to build.prop, fstab, boot ramdisk).
+2. Find a ColorOS 17 donor package, check its ossi FCM/kernel requirements.
+3. Boot Sai's ColorOS 16 on the phone first (recovery sideload is destructive on `super`; needs owner approval per CLAUDE.md rules), to learn what works on this hardware.
