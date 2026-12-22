@@ -27,3 +27,10 @@ Goal (owner): port ColorOS 17 (Android 17, "Fluid Design", frosted/Liquid-Glass-
 1. Diff Sai's tree against stock A13 RMX3370 (system props, init rc, SELinux, vintf) to list what the porter changed (patches to build.prop, fstab, boot ramdisk).
 2. Find a ColorOS 17 donor package, check its ossi FCM/kernel requirements.
 3. Boot Sai's ColorOS 16 on the phone first (recovery sideload is destructive on `super`; needs owner approval per CLAUDE.md rules), to learn what works on this hardware.
+
+## Diff against stock A13 (2026-12-23) - corrections to the above
+- Stock kernel is **4.19.157** (not 5.4). Sai's boot.img carries a custom **4.19.325-Sixteen** kernel (built 2026-09-19, gzip, 58 MB, own dtb) plus a ramdisk with fstab.qcom/oplus.fstab, avb, debug_ramdisk. So Android 16 userspace runs on a patched 4.19 here; the GKI/6.x question is open only for A17.
+- vendor.img: the stock A13 vendor (RMX3370 F.18-ish) with tiny edits: 2658 files identical, 16 changed (init.qcom.post_boot.sh, media_codecs, perf config, vendor sepolicy cil/contexts, libqti-perfd, libril-qc-hal-qmi, WifiResTarget overlay), 8 added (vpp 2.0, oplus radio ndk lib, 5 overlay apks). The "kona/12" fingerprint is only the vendor build.prop string.
+- odm.img: heavily replaced with a newer Oplus odm (568 files added, 86 changed, 10 stock files dropped): new AIDL HALs (touch V2, charger V6, urcc, wifi-aidl, power.stats), new camera config, QNN/HTP V79 libs, new precompiled_sepolicy. These are what make the A16 framework accept the old vendor.
+- Raw diffs: scratchpad `diff-vendor.txt`, `diff-odm.txt` (script `treediff.py`). Not diffed yet: system/system_ext/product/my_* (stock A13 full system is not on disk; only vendor/odm/boot/dtbo are in firmware/stock-a13).
+- Not diffed yet: dtbo, sepolicy, init rc of boot ramdisk, kernel config.
