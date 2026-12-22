@@ -1,0 +1,6 @@
+# Android 17 on android17-6.18 + mainline drivers, vendor HALs rewritten (plan, 2026-12-23)
+Owner goal: LineageOS 24 (Android 17) ROM for bitra on Google's android17-6.18 common kernel, our mainline sm8250 patches, and rewritten HALs (no Qualcomm/Oplus vendor stack). Stop point: a flashable zip (NOT flashed: CLAUDE.md "go" rule still applies to the phone).
+Workspace: `android/roms/mainline-android/` (ack-6.18 = android17-6.18 shallow clone; patches-kernel/; out/). ROM tree: `android/roms/lineageos/a17` (new dirs `device/realme/bitra-mainline`, `hardware/bitra-hals`).
+Streams: A kernel port (our 42 mainline commits 7.2 -> 6.18 ACK + android-base config, boot/vendor_boot images); B device tree/product (BoardConfig, fstab, init, vintf, sepolicy, drm_hwcomposer+minigbm+Mesa freedreno/turnip); C HALs (reuse AOSP default AIDL impls where possible; write the rest in C++/Rust: audio, vibrator, lights, health, usb, sensors, wifi, bt, power, thermal, keymint/gatekeeper software); D zip packaging; E vendor-blob analysis (modem/camera/fingerprint) later.
+Hardware reachable on mainline (docs/27): UFS, display, GPU, touch, Wi-Fi/BT, audio partial, modem partial. Not yet: camera, fingerprint, GNSS.
+Agents (claude-max / claude-pro) write files; builds and commits are done by the lead.
