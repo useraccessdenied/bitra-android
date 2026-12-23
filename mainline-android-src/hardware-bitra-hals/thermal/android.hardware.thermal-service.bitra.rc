@@ -1,0 +1,4 @@
+service vendor.thermal-bitra /vendor/bin/hw/android.hardware.thermal-service.bitra
+    class hal
+    user system
+    group system

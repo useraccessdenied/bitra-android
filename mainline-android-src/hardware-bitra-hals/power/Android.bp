@@ -1,0 +1,19 @@
+cc_binary {
+    name: "android.hardware.power-service.bitra",
+    relative_install_path: "hw",
+    vendor: true,
+    init_rc: ["android.hardware.power-service.bitra.rc"],
+    vintf_fragment_modules: ["android.hardware.power-service.bitra.xml"],
+    srcs: ["Power.cpp"],
+    shared_libs: [
+        "android.hardware.power-V7-ndk",
+        "libbinder_ndk",
+        "liblog",
+    ],
+}
+
+vintf_fragment {
+    name: "android.hardware.power-service.bitra.xml",
+    src: "android.hardware.power-service.bitra.xml",
+    vendor: true,
+}

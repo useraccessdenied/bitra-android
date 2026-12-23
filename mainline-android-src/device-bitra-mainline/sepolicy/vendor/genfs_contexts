@@ -1,0 +1,3 @@
+# Labels go on real device paths, not on the /sys/class symlinks.
+genfscon sysfs /devices/platform/soc@0/ae00000.display-subsystem/ae94000.dsi/ae94000.dsi.0/backlight u:object_r:sysfs_bitra_backlight:s0
+genfscon sysfs /devices/virtual/thermal u:object_r:sysfs_thermal:s0

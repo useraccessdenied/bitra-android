@@ -1,0 +1,29 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+vintf_fragment {
+    name: "android.hardware.health-service.bitra.xml",
+    src: "android.hardware.health-service.bitra.xml",
+    vendor: true,
+}
+
+cc_binary {
+    name: "android.hardware.health-service.bitra",
+    defaults: [
+        "bitra_hal_defaults",
+        "libhealth_aidl_impl_user",
+    ],
+    init_rc: ["android.hardware.health-service.bitra.rc"],
+    vintf_fragment_modules: ["android.hardware.health-service.bitra.xml"],
+    srcs: ["service.cpp"],
+    static_libs: [
+        "libhealth_aidl_impl",
+    ],
+    overrides: ["charger"],
+}

@@ -1,0 +1,24 @@
+# Installed as /vendor/etc/ueventd.rc.
+# /dev/dri, /dev/input, /dev/snd and /dev/dma_heap/system* are already set by the system ueventd.rc.
+# The /dev/dri rule is repeated so that it does not depend on the system image.
+
+/dev/dri/*                0666   root       graphics
+
+# IIO sensors
+/dev/iio:device*          0660   system     system
+/sys/bus/iio/devices/iio:device*    buffer/enable          0660  system  system
+/sys/bus/iio/devices/iio:device*    buffer/length          0660  system  system
+
+# Backlight and LEDs (light HAL)
+/sys/class/backlight/*    brightness             0664  system  system
+/sys/class/backlight/*    bl_power               0664  system  system
+/sys/class/leds/*         brightness             0664  system  system
+/sys/class/leds/*         trigger                0664  system  system
+
+# Type-C roles (USB HAL)
+/sys/class/typec/port*    data_role              0664  system  system
+/sys/class/typec/port*    power_role             0664  system  system
+
+# GPU / memory frequency (power HAL)
+/sys/class/devfreq/*      min_freq               0664  system  system
+/sys/class/devfreq/*      max_freq               0664  system  system

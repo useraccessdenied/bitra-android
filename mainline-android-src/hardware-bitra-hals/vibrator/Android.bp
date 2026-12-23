@@ -1,0 +1,34 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+vintf_fragment {
+    name: "android.hardware.vibrator-service.bitra.xml",
+    src: "android.hardware.vibrator-service.bitra.xml",
+    vendor: true,
+}
+
+cc_binary {
+    name: "android.hardware.vibrator-service.bitra",
+    defaults: ["bitra_hal_defaults"],
+    init_rc: ["android.hardware.vibrator-service.bitra.rc"],
+    vintf_fragment_modules: ["android.hardware.vibrator-service.bitra.xml"],
+    srcs: [
+        "Vibrator.cpp",
+        "service.cpp",
+    ],
+    shared_libs: [
+        "android.hardware.common-V2-ndk",
+        "android.hardware.common.fmq-V1-ndk",
+        "android.hardware.vibrator-V4-ndk",
+        "android.media.audio.common.types-V5-ndk",
+        "libcutils",
+        "libfmq",
+        "libutils",
+    ],
+}

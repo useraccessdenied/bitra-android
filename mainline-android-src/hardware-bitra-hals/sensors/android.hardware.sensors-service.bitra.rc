@@ -1,0 +1,4 @@
+service vendor.sensors-bitra /vendor/bin/hw/android.hardware.sensors-service.bitra
+    class hal
+    user system
+    group system input

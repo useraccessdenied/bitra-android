@@ -1,0 +1,28 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+vintf_fragment {
+    name: "android.hardware.light-service.bitra.xml",
+    src: "android.hardware.light-service.bitra.xml",
+    vendor: true,
+}
+
+cc_binary {
+    name: "android.hardware.light-service.bitra",
+    defaults: ["bitra_hal_defaults"],
+    init_rc: ["android.hardware.light-service.bitra.rc"],
+    vintf_fragment_modules: ["android.hardware.light-service.bitra.xml"],
+    srcs: [
+        "Lights.cpp",
+        "service.cpp",
+    ],
+    shared_libs: [
+        "android.hardware.light-V3-ndk",
+    ],
+}

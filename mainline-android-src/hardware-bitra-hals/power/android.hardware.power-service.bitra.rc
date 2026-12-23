@@ -1,0 +1,4 @@
+service vendor.power-bitra /vendor/bin/hw/android.hardware.power-service.bitra
+    class hal
+    user system
+    group system

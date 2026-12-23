@@ -1,0 +1,16 @@
+# HALs from hardware/bitra-hals. The domains are the platform's hal_*_default ones.
+/(vendor|system/vendor)/bin/hw/android\.hardware\.audio-service\.bitra            u:object_r:hal_audio_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.audio\.effect-service\.bitra    u:object_r:hal_audio_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.vibrator-service\.bitra         u:object_r:hal_vibrator_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.light-service\.bitra            u:object_r:hal_light_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.health-service\.bitra           u:object_r:hal_health_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.usb-service\.bitra              u:object_r:hal_usb_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.power-service\.bitra            u:object_r:hal_power_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.thermal-service\.bitra          u:object_r:hal_thermal_default_exec:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.sensors-service\.bitra          u:object_r:hal_sensors_default_exec:s0
+
+# DRM: render nodes for every GL/Vulkan client, card nodes for the composer only.
+# /dev/input, /dev/snd, /dev/iio:device*, /vendor/firmware and /vendor/lib/modules
+# already get the right label from the platform policy.
+/dev/dri(/.*)?                  u:object_r:gpu_device:s0
+/dev/dri/card[0-9]+             u:object_r:graphics_device:s0

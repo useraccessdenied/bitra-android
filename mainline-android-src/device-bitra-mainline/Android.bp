@@ -1,0 +1,55 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// Keeps these modules out of the old lineage_bitra product.
+soong_namespace {
+}
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+prebuilt_etc {
+    name: "fstab.bitra",
+    src: "init/fstab.bitra",
+    vendor: true,
+}
+
+// Same file in the boot ramdisk, for first-stage mount.
+prebuilt_root {
+    name: "fstab.bitra.ramdisk",
+    src: "init/fstab.bitra",
+    filename: "fstab.bitra",
+    ramdisk: true,
+}
+
+prebuilt_etc {
+    name: "init.bitra.rc",
+    src: "init/init.bitra.rc",
+    sub_dir: "init/hw",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "init.bitra.usb.rc",
+    src: "init/init.bitra.usb.rc",
+    sub_dir: "init/hw",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "ueventd.bitra.rc",
+    src: "init/ueventd.bitra.rc",
+    filename: "ueventd.rc",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "bitra_wpa_supplicant.conf",
+    src: ":wpa_supplicant_conf_gen",
+    filename: "wpa_supplicant.conf",
+    sub_dir: "wifi",
+    vendor: true,
+}

@@ -1,0 +1,107 @@
+// Audio HAL for bitra: the AOSP default AIDL implementation (core module "default"
+// is ALSA/tinyalsa based) without the APEX. main.cpp, effect/*.cpp and
+// audio_effects_config.xml are copies from hardware/interfaces/audio/aidl/default.
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+cc_binary {
+    name: "android.hardware.audio-service.bitra",
+    vendor: true,
+    relative_install_path: "hw",
+    defaults: [
+        "aidlaudioservice_defaults",
+        "latest_android_hardware_audio_core_sounddose_ndk_shared",
+        "latest_android_hardware_audio_core_ndk_shared",
+        "latest_android_hardware_bluetooth_audio_ndk_shared",
+        "latest_android_media_audio_common_types_ndk_shared",
+    ],
+    static_libs: ["libaudioserviceexampleimpl"],
+    shared_libs: [
+        "android.hardware.bluetooth.audio-impl",
+        "libaudio_aidl_conversion_common_ndk",
+        "libbluetooth_audio_session_aidl",
+        "libmedia_helper",
+        "libmediautils_vendor",
+        "libstagefright_foundation",
+    ],
+    srcs: ["main.cpp"],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-Wthread-safety",
+    ],
+    init_rc: ["android.hardware.audio-service.bitra.rc"],
+    vintf_fragment_modules: ["android.hardware.audio-service.bitra.xml"],
+    required: [
+        "android.hardware.audio.effect-service.bitra",
+        "bitra_audio_policy_configuration.xml",
+    ],
+}
+
+cc_binary {
+    name: "android.hardware.audio.effect-service.bitra",
+    relative_install_path: "hw",
+    defaults: ["aidlaudioeffectservice_defaults"],
+    shared_libs: [
+        "libapexsupport",
+        "libeffectconfig",
+    ],
+    srcs: [
+        "effect/EffectFactory.cpp",
+        "effect/EffectMain.cpp",
+    ],
+    init_rc: ["android.hardware.audio.effect-service.bitra.rc"],
+    vintf_fragment_modules: ["android.hardware.audio.effect-service.bitra.xml"],
+    required: [
+        "bitra_audio_effects_config.xml",
+        "libaecsw",
+        "libagc1sw",
+        "libagc2sw",
+        "libbassboostsw",
+        "libbundleaidl",
+        "libdownmixaidl",
+        "libdynamicsprocessingaidl",
+        "libenvreverbsw",
+        "libequalizersw",
+        "libextensioneffect",
+        "libhapticgeneratoraidl",
+        "libloudnessenhanceraidl",
+        "libnssw",
+        "libpreprocessingaidl",
+        "libpresetreverbsw",
+        "libreverbaidl",
+        "libspatializersw",
+        "libvirtualizersw",
+        "libvisualizeraidl",
+        "libvolumesw",
+    ],
+}
+
+vintf_fragment {
+    name: "android.hardware.audio-service.bitra.xml",
+    src: "android.hardware.audio-service.bitra.xml",
+    vendor: true,
+}
+
+vintf_fragment {
+    name: "android.hardware.audio.effect-service.bitra.xml",
+    src: "android.hardware.audio.effect-service.bitra.xml",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "bitra_audio_policy_configuration.xml",
+    src: "audio_policy_configuration.xml",
+    filename: "audio_policy_configuration.xml",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "bitra_audio_effects_config.xml",
+    src: "audio_effects_config.xml",
+    filename: "audio_effects_config.xml",
+    vendor: true,
+}

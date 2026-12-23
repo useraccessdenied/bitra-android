@@ -1,0 +1,3 @@
+<!-- Only the target level: each HAL ships its own VINTF fragment (HAL-CONTRACT.md). -->
+<manifest version="8.0" type="device" target-level="202604">
+</manifest>
