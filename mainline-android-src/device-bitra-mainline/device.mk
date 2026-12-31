@@ -38,7 +38,7 @@ PRODUCT_PACKAGES += \
     gralloc.minigbm \
     mapper.minigbm
 
-# Mesa comes as prebuilts made by mesa/build_mesa.py. Without them the image
+# Mesa comes as prebuilts made by android/scripts/build_mesa.py. Without them the image
 # falls back to ANGLE on SwiftShader (CPU), which boots but is slow.
 BITRA_MESA_LIB := $(LOCAL_DEVICE)/mesa/prebuilt/lib64
 BITRA_HAVE_MESA := $(if $(wildcard $(BITRA_MESA_LIB)/libgallium_dri.so),$(if $(wildcard $(BITRA_MESA_LIB)/vulkan.freedreno.so),true))
@@ -107,7 +107,6 @@ $(call inherit-product, frameworks/av/services/audiopolicy/audio_policy_config_v
 # ---------------------------------------------------------------------------
 PRODUCT_PACKAGES += \
     android.hardware.bluetooth-service.default \
-    android.hardware.wifi-service \
     hostapd \
     wpa_supplicant \
     bitra_wpa_supplicant.conf
@@ -124,6 +123,7 @@ PRODUCT_COPY_FILES += \
 # Feature declarations. Only what works without blobs.
 # ---------------------------------------------------------------------------
 PRODUCT_COPY_FILES += \
+    $(LOCAL_DEVICE)/permissions/bitra-unavailable.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/bitra-unavailable.xml \
     frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml \
     frameworks/native/data/etc/android.hardware.bluetooth.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth.xml \
     frameworks/native/data/etc/android.hardware.bluetooth_le.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.bluetooth_le.xml \
@@ -138,3 +138,31 @@ PRODUCT_COPY_FILES += \
 ifneq ($(TARGET_BUILD_VARIANT),user)
 PRODUCT_PRODUCT_PROPERTIES += persist.sys.usb.config=adb
 endif
+
+# framework-res overlay: 120 Hz
+PRODUCT_PACKAGES += BitraFrameworksOverlay
+
+
+# The AOSP example effect HAL exits without this, taking audioserver down with it.
+PRODUCT_COPY_FILES += hardware/interfaces/audio/aidl/default/audio_effects_config.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_effects_config.xml
+
+# Without the main policy file the example audio HAL creates no modules and system_server blocks on IModule/default.
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
+    $(LOCAL_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml
+
+# The example audio HAL sets no routing controls; init.bitra.rc does it with tinymix.
+PRODUCT_PACKAGES += tinymix.vendor
+PRODUCT_PACKAGES += tinyplay
+
+PRODUCT_COPY_FILES += frameworks/av/services/audiopolicy/config/bluetooth_audio_policy_configuration_7_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/bluetooth_audio_policy_configuration_7_0.xml
+
+# Unprotected speaker amplifiers (port/docs/31): low default volumes (/data is new on a first boot).
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.config.media_vol_default=4 \
+    ro.config.system_vol_default=2 \
+    ro.config.alarm_vol_default=2 \
+    ro.config.vc_call_vol_default=2
+
+# Suspend guard: wake lock only while USB is attached to a computer
+PRODUCT_COPY_FILES += $(LOCAL_PATH)/init/bitra-wakelock.sh:$(TARGET_COPY_OUT_VENDOR)/bin/bitra-wakelock.sh

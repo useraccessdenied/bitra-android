@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- 0: no separate default, the peak rate below applies. The AOSP value, 60, caps the render rate. -->
+    <integer name="config_defaultRefreshRate">0</integer>
+    <!-- Highest panel mode. The user setting peak_refresh_rate overrides it. -->
+    <integer name="config_defaultPeakRefreshRate">120</integer>
+</resources>

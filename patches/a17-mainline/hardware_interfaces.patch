@@ -1,0 +1,79 @@
+diff --git a/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp b/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
+index 3738f30..0522999 100644
+--- a/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
++++ b/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
+@@ -15,6 +15,7 @@
+  */
+ 
+ #define LOG_TAG "AHAL_StreamAlsaMonoPipe"
++#include <android-base/properties.h>
+ #include <Log.h>
+ 
+ #include <media/AidlConversionCppNdk.h>
+@@ -61,6 +62,12 @@ StreamAlsaMonoPipe::~StreamAlsaMonoPipe() {
+     return source;
+ }
+ 
++bool StreamAlsaMonoPipe::writesDirectly() const {
++    static const bool kHardwarePaced =
++            ::android::base::GetBoolProperty("ro.vendor.audio.hw_paced_output", false);
++    return !mIsInput && kHardwarePaced;
++}
++
+ ::android::status_t StreamAlsaMonoPipe::standby() {
+     teardownIo();
+     return ::android::OK;
+@@ -95,7 +102,9 @@ StreamAlsaMonoPipe::~StreamAlsaMonoPipe() {
+     mSources = std::move(sources);
+     mSinks = std::move(sinks);
+     mIoThreadIsRunning = true;
+-    for (size_t i = 0; i < mAlsaDeviceProxies.size(); ++i) {
++    // Output whose PCM writes block at the hardware rate is written directly from transfer():
++    // no pipe and no I/O thread.
++    for (size_t i = 0; i < mAlsaDeviceProxies.size() && !writesDirectly(); ++i) {
+         mIoThreads.emplace_back(
+                 mIsInput ? &StreamAlsaMonoPipe::inputIoThread : &StreamAlsaMonoPipe::outputIoThread,
+                 this, i);
+@@ -127,6 +136,13 @@ StreamAlsaMonoPipe::~StreamAlsaMonoPipe() {
+     } else {
+         alsa::applyGain(buffer, mGain, bytesToTransfer, mConfig.value().format, mConfig->channels);
+         for (size_t i = 0; i < mAlsaDeviceProxies.size(); ++i) {
++            if (writesDirectly()) {
++                int ret = proxy_write_with_retries(mAlsaDeviceProxies[i].get(), buffer,
++                                                   bytesToTransfer, mReadWriteRetries);
++                LOG_IF(WARNING, ret != 0) << __func__ << ": error writing into ALSA: " << ret;
++                maxLatency = std::max(maxLatency, proxy_get_latency(mAlsaDeviceProxies[i].get()));
++                continue;
++            }
+             LOG(VERBOSE) << __func__ << ": writing into sink " << i;
+             ssize_t framesWritten = mSinks[i]->write(buffer, frameCount);
+             LOG_IF(FATAL, framesWritten < 0) << "Error writing into the pipe: " << framesWritten;
+diff --git a/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h b/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
+index 98f4d3b..ead1d52 100644
+--- a/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
++++ b/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
+@@ -44,6 +44,7 @@ class StreamAlsaMonoPipe : public StreamAlsaBase {
+     void shutdown() override;
+ 
+   private:
++    bool writesDirectly() const;
+     ::android::NBAIO_Format getPipeFormat() const;
+     ::android::sp<::android::MonoPipe> makeSink(bool writeCanBlock);
+     ::android::sp<::android::MonoPipeReader> makeSource(::android::MonoPipe* pipe);
+diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
+index ac0d302..66a71aa 100644
+--- a/audio/aidl/default/primary/StreamPrimary.cpp
++++ b/audio/aidl/default/primary/StreamPrimary.cpp
+@@ -108,7 +108,11 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+         if (mIsInput) memset(buffer, 0, frameCount * mFrameSizeBytes);
+         mSkipNextTransfer = false;
+     }
+-    if (!mIsAsynchronous) {
++    // The pacing below emulates an ADSP and drops data when late. A device whose PCM writes
++    // already block at the hardware rate sets this property to keep its output buffer full.
++    static const bool kHardwarePaced =
++            GetBoolProperty("ro.vendor.audio.hw_paced_output", false);
++    if (!mIsAsynchronous && (mIsInput || !kHardwarePaced)) {
+         const long bufferDurationUs =
+                 (*actualFrameCount) * MICROS_PER_SECOND / mContext.getSampleRate();
+         const auto totalDurationUs =

@@ -1,0 +1,43 @@
+diff --git a/Utils.cpp b/Utils.cpp
+index 99586fc..fe4fd2f 100644
+--- a/Utils.cpp
++++ b/Utils.cpp
+@@ -35,6 +35,7 @@
+ #include <dirent.h>
+ #include <fcntl.h>
+ #include <linux/fs.h>
++#include <linux/magic.h>
+ #include <linux/posix_acl.h>
+ #include <linux/posix_acl_xattr.h>
+ #include <mntent.h>
+@@ -202,6 +203,8 @@ status_t SetDefaultAcl(const std::string& path, mode_t mode, uid_t uid, gid_t gi
+     return ret;
+ }
+ 
++bool IsLegacyUserdata(const std::string& path);
++
+ int SetQuotaInherit(const std::string& path) {
+     unsigned int flags;
+ 
+@@ -221,6 +224,11 @@ int SetQuotaInherit(const std::string& path) {
+ 
+     ret = ioctl(fd, FS_IOC_SETFLAGS, &flags);
+     if (ret == -1) {
++        int err = errno;
++        if (IsLegacyUserdata(path) && (err == EINVAL || err == ENOTTY || err == EOPNOTSUPP)) {
++            return 0;
++        }
++        errno = err;
+         PLOG(ERROR) << "Failed to set flags for " << path << " to set project id inheritance.";
+         return ret;
+     }
+@@ -234,7 +242,8 @@ bool IsLegacyUserdata(const std::string& path) {
+         PLOG(WARNING) << "statfs failed for " << path;
+         return false;
+     }
+-    return (s.f_type == EXT4_SUPER_MAGIC);
++    // Bring-up: /data may be a tmpfs, which has no project quota either.
++    return (s.f_type == EXT4_SUPER_MAGIC || s.f_type == TMPFS_MAGIC);
+ }
+ 
+ int SetQuotaProjectId(const std::string& path, long projectId) {

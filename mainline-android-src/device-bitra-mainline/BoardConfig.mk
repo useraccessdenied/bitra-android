@@ -90,6 +90,9 @@ TARGET_NO_RECOVERY := true
 # Verified boot is off. Our images carry no AVB footer and no vbmeta is produced.
 BOARD_AVB_ENABLE := false
 
+# KeyMint parses ro.vendor.build.security_patch and rejects an empty value.
+VENDOR_SECURITY_PATCH = $(PLATFORM_SECURITY_PATCH)
+
 # Display
 TARGET_SCREEN_DENSITY := 450
 

@@ -1,0 +1,486 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-realme-bitra.dts b/arch/arm64/boot/dts/qcom/sm8250-realme-bitra.dts
+index f74f8cfc4..c06c5dacb 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-realme-bitra.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-realme-bitra.dts
+@@ -172,6 +172,12 @@ free_fall {
+ 
+ /* bootloader-owned carve-outs of the stock tree that the OnePlus map lacks: Linux must not hand these pages out */
+ &{/reserved-memory} {
++	bitra_ramlog: memory@f0000000 {
++		compatible = "bitra,ramlog";
++		reg = <0x0 0xf0000000 0x0 0x800000>;	/* 8 MiB kernel-log ring that survives a warm reset (same PA as the HakiOS kernel ring) */
++		no-map;
++	};
++
+ 	res_xbl_uefi_log_mem: memory@80880000 {
+ 		reg = <0x0 0x80880000 0x0 0x14000>;	/* stock res_xbl_uefi_log_region */
+ 		no-map;
+@@ -498,6 +504,8 @@ &sound {
+ 		"VA SWR_MIC6", "DMIC7_OUTPUT",
+ 		"VA SWR_MIC7", "DMIC8_OUTPUT";
+ 	/delete-node/ displayport-dai-link;
++	/* Same problem: its codec (q6usb) needs SND_SOC_QDSP6_USB, which is not built. Plain USB audio does not use this link. */
++	/delete-node/ usb-dai-link;
+ };
+ 
+ /*
+diff --git a/arch/arm64/configs/bitra_android.config b/arch/arm64/configs/bitra_android.config
+index 11442e214..1cd6fd431 100644
+--- a/arch/arm64/configs/bitra_android.config
++++ b/arch/arm64/configs/bitra_android.config
+@@ -181,7 +181,7 @@ CONFIG_ATH11K_PCI=m
+ CONFIG_BT=y
+ CONFIG_BT_RFCOMM=y
+ CONFIG_BT_HIDP=y
+-CONFIG_BT_HCIUART=y
++CONFIG_BT_HCIUART=m
+ CONFIG_BT_HCIUART_QCA=y
+ CONFIG_NFC=m
+ CONFIG_NFC_NCI=m
+@@ -216,3 +216,7 @@ CONFIG_VIDEO_QCOM_VENUS=m
+ 
+ # --- modem: power control only, the MHI side is not ported (KERNEL-PORT.md) --
+ CONFIG_QCOM_EXT_SDX55M=m
++CONFIG_BITRA_RAMLOG=y
++CONFIG_TMPFS_XATTR=y
++CONFIG_TMPFS_POSIX_ACL=y
++CONFIG_CRYPTO_DEV_QCOM_RNG=y
+diff --git a/arch/arm64/configs/bitra_android_defconfig b/arch/arm64/configs/bitra_android_defconfig
+index a6e5fc317..bd383b98a 100644
+--- a/arch/arm64/configs/bitra_android_defconfig
++++ b/arch/arm64/configs/bitra_android_defconfig
+@@ -1028,7 +1028,7 @@ CONFIG_ATH11K_PCI=m
+ CONFIG_BT=y
+ CONFIG_BT_RFCOMM=y
+ CONFIG_BT_HIDP=y
+-CONFIG_BT_HCIUART=y
++CONFIG_BT_HCIUART=m
+ CONFIG_BT_HCIUART_QCA=y
+ CONFIG_NFC=m
+ CONFIG_NFC_NCI=m
+@@ -1063,3 +1063,7 @@ CONFIG_VIDEO_QCOM_VENUS=m
+ 
+ # --- modem: power control only, the MHI side is not ported (KERNEL-PORT.md) --
+ CONFIG_QCOM_EXT_SDX55M=m
++CONFIG_BITRA_RAMLOG=y
++CONFIG_TMPFS_XATTR=y
++CONFIG_TMPFS_POSIX_ACL=y
++CONFIG_CRYPTO_DEV_QCOM_RNG=y
+diff --git a/drivers/input/touchscreen/synaptics_tcm_i2c.c b/drivers/input/touchscreen/synaptics_tcm_i2c.c
+index 24e753c42..f40bd2f84 100644
+--- a/drivers/input/touchscreen/synaptics_tcm_i2c.c
++++ b/drivers/input/touchscreen/synaptics_tcm_i2c.c
+@@ -553,7 +553,8 @@ static void syna_report_touch(struct syna_tcm *ts)
+ 			continue;
+ 
+ 		touchscreen_report_pos(ts->input, &ts->prop, obj->x, obj->y, true);
+-		input_report_abs(ts->input, ABS_MT_PRESSURE, obj->z);
++		/* this firmware reports z = 0; Android treats a zero-pressure contact as hovering */
++		input_report_abs(ts->input, ABS_MT_PRESSURE, obj->z ? obj->z : 128);
+ 		input_report_abs(ts->input, ABS_MT_TOUCH_MAJOR,
+ 				 max(obj->wx, obj->wy));
+ 		input_report_abs(ts->input, ABS_MT_TOUCH_MINOR,
+diff --git a/drivers/misc/Kconfig b/drivers/misc/Kconfig
+index d6d960809..15e40e980 100644
+--- a/drivers/misc/Kconfig
++++ b/drivers/misc/Kconfig
+@@ -687,4 +687,11 @@ source "drivers/misc/mchp_pci1xxxx/Kconfig"
+ source "drivers/misc/keba/Kconfig"
+ source "drivers/misc/amd-sbi/Kconfig"
+ source "drivers/misc/rp1/Kconfig"
++config BITRA_RAMLOG
++	bool "Mirror the kernel log into a reserved RAM ring (bitra debug)"
++	depends on OF
++	help
++	  Writes the console log into a no-map reserved-memory region ("bitra,ramlog")
++	  so it can be read after a reset. Debug aid for bring-up; say N otherwise.
++
+ endmenu
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+index b8b5710c3..32abc20e4 100644
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -78,3 +78,4 @@ obj-y				+= amd-sbi/
+ obj-$(CONFIG_MISC_RP1)		+= rp1/
+ obj-$(CONFIG_PKVM_SMC_FILTER)	+= pkvm-smc/
+ obj-$(CONFIG_PKVM_IOMMU_TEMPLATE)  += pkvm-iommu-temp/
++obj-$(CONFIG_BITRA_RAMLOG)	+= bitra-ramlog.o
+diff --git a/drivers/misc/bitra-ramlog.c b/drivers/misc/bitra-ramlog.c
+new file mode 100644
+index 000000000..f0a9222b1
+--- /dev/null
++++ b/drivers/misc/bitra-ramlog.c
+@@ -0,0 +1,69 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * bitra-ramlog: mirror the kernel log into a reserved RAM ring that survives a watchdog/warm reset.
++ *
++ * Same layout as tools/xnulog (bitra-port): 8 bytes magic "XNUPMLOG", u32 bytes written in total at +8, u32 ring size at +12,
++ * text from +64 (wraps, keeps the newest size-64 bytes). Read it after the reset from the fallback Linux with
++ * `insmod xnulog.ko pa=0xf0000000 size=0x800000` and tools/xnulog/readring.py.
++ * The region is described by a no-map reserved-memory node (compatible "bitra,ramlog").
++ */
++#include <linux/console.h>
++#include <linux/init.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/string.h>
++
++#define RL_HDR	64
++
++static u8 *rl_base;
++static u32 rl_size;
++static u32 rl_total;
++
++static void rl_write(struct console *con, const char *s, unsigned int n)
++{
++	u32 cap = rl_size - RL_HDR;
++
++	if (!rl_base)
++		return;
++	while (n) {
++		u32 pos = rl_total % cap;
++		u32 chunk = min_t(u32, n, cap - pos);
++
++		memcpy(rl_base + RL_HDR + pos, s, chunk);
++		s += chunk;
++		n -= chunk;
++		rl_total += chunk;
++	}
++	wmb();
++	*(volatile u32 *)(rl_base + 8) = rl_total;
++}
++
++static struct console rl_console = {
++	.name	= "bitralog",
++	.write	= rl_write,
++	.flags	= CON_PRINTBUFFER | CON_ENABLED | CON_ANYTIME,
++	.index	= -1,
++};
++
++static int __init bitra_ramlog_init(void)
++{
++	struct device_node *np;
++	struct resource res;
++
++	np = of_find_compatible_node(NULL, NULL, "bitra,ramlog");
++	if (!np || of_address_to_resource(np, 0, &res))
++		return 0;
++	rl_size = resource_size(&res);
++	rl_base = memremap(res.start, rl_size, MEMREMAP_WC);
++	if (!rl_base)
++		return 0;
++	memset(rl_base, 0, RL_HDR);
++	memcpy(rl_base, "XNUPMLOG", 8);
++	*(volatile u32 *)(rl_base + 12) = rl_size;
++	register_console(&rl_console);
++	pr_info("bitra-ramlog: ring at %pa size %u\n", &res.start, rl_size);
++	return 0;
++}
++console_initcall(bitra_ramlog_init);
+diff --git a/drivers/pinctrl/qcom/pinctrl-lpass-lpi.c b/drivers/pinctrl/qcom/pinctrl-lpass-lpi.c
+index 76aed3296..4960dbe64 100644
+--- a/drivers/pinctrl/qcom/pinctrl-lpass-lpi.c
++++ b/drivers/pinctrl/qcom/pinctrl-lpass-lpi.c
+@@ -500,6 +500,8 @@ int lpi_pinctrl_probe(struct platform_device *pdev)
+ 		return ret;
+ 
+ 	ret = clk_bulk_prepare_enable(MAX_LPI_NUM_CLKS, pctrl->clks);
++	if (ret == -EINVAL)	/* ADSP rejected the clock vote: not ready yet */
++		ret = -EPROBE_DEFER;
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Can't enable clocks\n");
+ 
+diff --git a/sound/soc/codecs/lpass-rx-macro.c b/sound/soc/codecs/lpass-rx-macro.c
+index a8fc842cc..d7709126e 100644
+--- a/sound/soc/codecs/lpass-rx-macro.c
++++ b/sound/soc/codecs/lpass-rx-macro.c
+@@ -3876,7 +3876,7 @@ static int rx_macro_probe(struct platform_device *pdev)
+ 
+ 	ret = clk_prepare_enable(rx->macro);
+ 	if (ret)
+-		return ret;
++		return ret == -EINVAL ? -EPROBE_DEFER : ret;
+ 
+ 	ret = clk_prepare_enable(rx->dcodec);
+ 	if (ret)
+@@ -3935,7 +3935,7 @@ static int rx_macro_probe(struct platform_device *pdev)
+ err_dcodec:
+ 	clk_disable_unprepare(rx->macro);
+ 
+-	return ret;
++	return ret == -EINVAL ? -EPROBE_DEFER : ret;	/* ADSP not ready for clock votes */
+ }
+ 
+ static void rx_macro_remove(struct platform_device *pdev)
+diff --git a/sound/soc/codecs/lpass-tx-macro.c b/sound/soc/codecs/lpass-tx-macro.c
+index c7d4dc553..dd7d53d9a 100644
+--- a/sound/soc/codecs/lpass-tx-macro.c
++++ b/sound/soc/codecs/lpass-tx-macro.c
+@@ -2383,7 +2383,7 @@ static int tx_macro_probe(struct platform_device *pdev)
+ err:
+ 	lpass_macro_pds_exit(tx->pds);
+ 
+-	return ret;
++	return ret == -EINVAL ? -EPROBE_DEFER : ret;	/* ADSP not ready for clock votes */
+ }
+ 
+ static void tx_macro_remove(struct platform_device *pdev)
+diff --git a/sound/soc/codecs/lpass-va-macro.c b/sound/soc/codecs/lpass-va-macro.c
+index 92c177b82..7bae0e685 100644
+--- a/sound/soc/codecs/lpass-va-macro.c
++++ b/sound/soc/codecs/lpass-va-macro.c
+@@ -1658,7 +1658,7 @@ static int va_macro_probe(struct platform_device *pdev)
+ err:
+ 	lpass_macro_pds_exit(va->pds);
+ 
+-	return ret;
++	return ret == -EINVAL ? -EPROBE_DEFER : ret;	/* ADSP not ready for clock votes */
+ }
+ 
+ static void va_macro_remove(struct platform_device *pdev)
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index bf093393b..9e8ee53aa 100644
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -58,7 +58,6 @@ struct q6asm_dai_rtd {
+ 	phys_addr_t phys;
+ 	unsigned int pcm_size;
+ 	unsigned int pcm_count;
+-	unsigned int pcm_irq_pos;       /* IRQ position */
+ 	unsigned int periods;
+ 	uint64_t bytes_sent;
+ 	uint64_t bytes_received;
+@@ -71,6 +70,7 @@ struct q6asm_dai_rtd {
+ 	uint32_t stream_id;
+ 	uint16_t session_id;
+ 	enum stream_state state;
++	snd_pcm_uframes_t queue_ptr;	/* frames handed to the DSP (playback) */
+ 	uint32_t initial_samples_drop;
+ 	uint32_t trailing_samples_drop;
+ 	bool notify_on_drain;
+@@ -105,7 +105,8 @@ static const struct snd_pcm_hardware q6asm_dai_hardware_capture = {
+ };
+ 
+ static const struct snd_pcm_hardware q6asm_dai_hardware_playback = {
+-	.info =                 (SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_BATCH |
++	.info =                 (SNDRV_PCM_INFO_NO_REWINDS | SNDRV_PCM_INFO_SYNC_APPLPTR |
++				SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_BATCH |
+ 				SNDRV_PCM_INFO_BLOCK_TRANSFER |
+ 				SNDRV_PCM_INFO_MMAP_VALID |
+ 				SNDRV_PCM_INFO_INTERLEAVED |
+@@ -181,24 +182,12 @@ static void event_handler(uint32_t opcode, uint32_t token,
+ 	struct snd_pcm_substream *substream = prtd->substream;
+ 
+ 	switch (opcode) {
+-	case ASM_CLIENT_EVENT_CMD_RUN_DONE:
+-		if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+-			q6asm_write_async(prtd->audio_client, prtd->stream_id,
+-				   prtd->pcm_count, 0, 0, 0);
+-		break;
+ 	case ASM_CLIENT_EVENT_CMD_EOS_DONE:
+ 		break;
+-	case ASM_CLIENT_EVENT_DATA_WRITE_DONE: {
+-		prtd->pcm_irq_pos += prtd->pcm_count;
++	case ASM_CLIENT_EVENT_DATA_WRITE_DONE:
+ 		snd_pcm_period_elapsed(substream);
+-		if (prtd->state == Q6ASM_STREAM_RUNNING)
+-			q6asm_write_async(prtd->audio_client, prtd->stream_id,
+-					   prtd->pcm_count, 0, 0, 0);
+-
+ 		break;
+-		}
+ 	case ASM_CLIENT_EVENT_DATA_READ_DONE:
+-		prtd->pcm_irq_pos += prtd->pcm_count;
+ 		snd_pcm_period_elapsed(substream);
+ 		if (prtd->state == Q6ASM_STREAM_RUNNING)
+ 			q6asm_read(prtd->audio_client, prtd->stream_id);
+@@ -230,7 +219,8 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
+ 	}
+ 
+ 	prtd->pcm_count = snd_pcm_lib_period_bytes(substream);
+-	prtd->pcm_irq_pos = 0;
++	/* ALSA resets appl_ptr for every prepare, including xrun recovery. */
++	prtd->queue_ptr = 0;
+ 	/* rate and channels are sent to audio driver */
+ 	if (prtd->state == Q6ASM_STREAM_RUNNING) {
+ 		/* clear the previous setup if any  */
+@@ -240,6 +230,9 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
+ 			return ret;
+ 		}
+ 
++		/* before the ring is freed: a concurrent .ack must not queue from it */
++		prtd->state = Q6ASM_STREAM_STOPPED;
++
+ 		ret = q6asm_unmap_memory_regions(substream->stream, prtd->audio_client);
+ 		if (ret < 0) {
+ 			dev_err(dev, "Failed to unmap memory regions for q6asm stream %d\n",
+@@ -318,6 +311,39 @@ static int q6asm_dai_prepare(struct snd_soc_component *component,
+ 	return ret;
+ }
+ 
++static int q6asm_dai_ack(struct snd_soc_component *component, struct snd_pcm_substream *substream)
++{
++	struct snd_pcm_runtime *runtime = substream->runtime;
++	struct q6asm_dai_rtd *prtd = runtime->private_data;
++	int i, ret = 0, avail_periods;
++	snd_pcm_sframes_t frames;
++
++	if (substream->stream != SNDRV_PCM_STREAM_PLAYBACK || prtd->state != Q6ASM_STREAM_RUNNING)
++		return 0;
++
++	/* appl_ptr wraps at the boundary and can be rebased (PCM reset): never queue more than one ring */
++	frames = runtime->control->appl_ptr - prtd->queue_ptr;
++	if (frames < 0)
++		frames += runtime->boundary;
++	if (frames > runtime->buffer_size) {
++		prtd->queue_ptr = rounddown(runtime->control->appl_ptr, runtime->period_size);
++		return 0;
++	}
++	avail_periods = frames / runtime->period_size;
++	for (i = 0; i < avail_periods; i++) {
++		ret = q6asm_write_async(prtd->audio_client, prtd->stream_id, prtd->pcm_count, 0, 0, 0);
++		if (ret < 0) {
++			dev_err(component->dev, "Error queuing playback buffer %d\n", ret);
++			return ret;
++		}
++		prtd->queue_ptr += runtime->period_size;
++		if (prtd->queue_ptr >= runtime->boundary)
++			prtd->queue_ptr -= runtime->boundary;
++	}
++
++	return ret;
++}
++
+ static int q6asm_dai_trigger(struct snd_soc_component *component,
+ 			     struct snd_pcm_substream *substream, int cmd)
+ {
+@@ -424,9 +450,13 @@ static int q6asm_dai_open(struct snd_soc_component *component,
+ 
+ 	runtime->private_data = prtd;
+ 
+-	snd_soc_set_runtime_hwparams(substream, &q6asm_dai_hardware_playback);
+-
+-	runtime->dma_bytes = q6asm_dai_hardware_playback.buffer_bytes_max;
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
++		snd_soc_set_runtime_hwparams(substream, &q6asm_dai_hardware_playback);
++		runtime->dma_bytes = q6asm_dai_hardware_playback.buffer_bytes_max;
++	} else {
++		snd_soc_set_runtime_hwparams(substream, &q6asm_dai_hardware_capture);
++		runtime->dma_bytes = q6asm_dai_hardware_capture.buffer_bytes_max;
++	}
+ 
+ 
+ 	if (pdata->sid < 0)
+@@ -463,14 +493,12 @@ static int q6asm_dai_close(struct snd_soc_component *component,
+ static snd_pcm_uframes_t q6asm_dai_pointer(struct snd_soc_component *component,
+ 					   struct snd_pcm_substream *substream)
+ {
+-
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
+ 
+-	if (prtd->pcm_irq_pos >= prtd->pcm_size)
+-		prtd->pcm_irq_pos = 0;
+-
+-	return bytes_to_frames(runtime, (prtd->pcm_irq_pos));
++	/* a full lap of period buffers is the start of the ring again */
++	return (q6asm_get_hw_pointer(prtd->audio_client, substream->stream) % runtime->periods) *
++		runtime->period_size;
+ }
+ 
+ static int q6asm_dai_hw_params(struct snd_soc_component *component,
+@@ -1217,6 +1245,7 @@ static const struct snd_soc_component_driver q6asm_fe_dai_component = {
+ 	.hw_params		= q6asm_dai_hw_params,
+ 	.close			= q6asm_dai_close,
+ 	.prepare		= q6asm_dai_prepare,
++	.ack			= q6asm_dai_ack,
+ 	.trigger		= q6asm_dai_trigger,
+ 	.pointer		= q6asm_dai_pointer,
+ 	.pcm_construct		= q6asm_dai_pcm_new,
+diff --git a/sound/soc/qcom/qdsp6/q6asm.c b/sound/soc/qcom/qdsp6/q6asm.c
+index 67e9ca188..7285af253 100644
+--- a/sound/soc/qcom/qdsp6/q6asm.c
++++ b/sound/soc/qcom/qdsp6/q6asm.c
+@@ -3,6 +3,7 @@
+ // Copyright (c) 2018, Linaro Limited
+ 
+ #include <dt-bindings/sound/qcom,q6asm.h>
++#include <linux/atomic.h>
+ #include <linux/mutex.h>
+ #include <linux/wait.h>
+ #include <linux/module.h>
+@@ -248,6 +249,7 @@ struct audio_port_data {
+ 	uint32_t num_periods;
+ 	uint32_t dsp_buf;
+ 	uint32_t mem_map_handle;
++	atomic_t hw_ptr;	/* buffers completed by the DSP */
+ };
+ 
+ struct q6asm {
+@@ -533,6 +535,8 @@ int q6asm_map_memory_regions(unsigned int dir, struct audio_client *ac,
+ 		}
+ 	}
+ 	ac->port[dir].num_periods = periods;
++	ac->port[dir].dsp_buf = 0;
++	atomic_set(&ac->port[dir].hw_ptr, 0);
+ 
+ 	spin_unlock_irqrestore(&ac->lock, flags);
+ 
+@@ -598,6 +602,12 @@ static struct audio_client *q6asm_get_audio_client(struct q6asm *a,
+ 	return ac;
+ }
+ 
++int q6asm_get_hw_pointer(struct audio_client *ac, unsigned int dir)
++{
++	return atomic_read(&ac->port[dir].hw_ptr);
++}
++EXPORT_SYMBOL_GPL(q6asm_get_hw_pointer);
++
+ static int32_t q6asm_stream_callback(struct apr_device *adev,
+ 				     struct apr_resp_pkt *data,
+ 				     int session_id)
+@@ -654,6 +664,15 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
+ 				goto done;
+ 			}
+ 			break;
++		case ASM_DATA_CMD_EOS:
++		case ASM_DATA_CMD_READ_V2:
++		case ASM_DATA_CMD_WRITE_V2:
++			/*
++			 * Rejection of a data command queued on a stream that is closing. It must not replace the
++			 * pending command's result (the CLOSE then times out). Upstream a354f030dbce/8a066a81ee0c.
++			 */
++			ret = 0;
++			goto done;
+ 		default:
+ 			dev_err(ac->dev, "command[0x%x] not expecting rsp\n",
+ 				result->opcode);
+@@ -699,6 +718,7 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
+ 			}
+ 			spin_unlock_irqrestore(&ac->lock, flags);
+ 		}
++		atomic_set(&ac->port[SNDRV_PCM_STREAM_PLAYBACK].hw_ptr, (hdr->token & ASM_WRITE_TOKEN_MASK) + 1);
+ 		break;
+ 	case ASM_DATA_EVENT_READ_DONE_V2:
+ 		client_event = ASM_CLIENT_EVENT_DATA_READ_DONE;
+@@ -729,6 +749,7 @@ static int32_t q6asm_stream_callback(struct apr_device *adev,
+ 			}
+ 			spin_unlock_irqrestore(&ac->lock, flags);
+ 		}
++		atomic_set(&ac->port[SNDRV_PCM_STREAM_CAPTURE].hw_ptr, hdr->token + 1);
+ 
+ 		break;
+ 	case ASM_DATA_EVENT_RENDERED_EOS:
+diff --git a/sound/soc/qcom/qdsp6/q6asm.h b/sound/soc/qcom/qdsp6/q6asm.h
+index 519e1b3a3..6fafda5bd 100644
+--- a/sound/soc/qcom/qdsp6/q6asm.h
++++ b/sound/soc/qcom/qdsp6/q6asm.h
+@@ -148,4 +148,5 @@ int q6asm_map_memory_regions(unsigned int dir,
+ 			     phys_addr_t phys,
+ 			     size_t period_sz, unsigned int periods);
+ int q6asm_unmap_memory_regions(unsigned int dir, struct audio_client *ac);
++int q6asm_get_hw_pointer(struct audio_client *ac, unsigned int dir);
+ #endif /* __Q6_ASM_H__ */

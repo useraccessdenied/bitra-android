@@ -4,11 +4,16 @@
 # which a mainline kernel does not have. sys.usb.configfs=2 keeps them quiet; MTP and PTP use
 # FunctionFS here.
 #
-# With the usb_gadget HAL installed the framework drives the HAL and these rules only cover
-# persist.sys.usb.config at boot.
+# The debug ramdisk leaves gadget g1 bound with an NCM-only config c.1. UsbDeviceManager follows the first gadget
+# (android0), so tear its NCM setup down and reuse g1. This ends the ramdisk's USB network shell; the commands fail
+# harmlessly when it is not there.
 
 on init
-    mount configfs none /config
+    write /config/usb_gadget/g1/UDC "none"
+    rm /config/usb_gadget/g1/configs/c.1/ncm.usb0
+    rmdir /config/usb_gadget/g1/configs/c.1/strings/0x409
+    rmdir /config/usb_gadget/g1/configs/c.1
+    rmdir /config/usb_gadget/g1/functions/ncm.usb0
     mkdir /config/usb_gadget 0770 system system
     mkdir /config/usb_gadget/g1 0770 system system
     write /config/usb_gadget/g1/idVendor 0x18d1

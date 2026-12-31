@@ -9,8 +9,13 @@
 /(vendor|system/vendor)/bin/hw/android\.hardware\.thermal-service\.bitra          u:object_r:hal_thermal_default_exec:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.sensors-service\.bitra          u:object_r:hal_sensors_default_exec:s0
 
+# Without these the allocator runs in the init domain and GL clients cannot map Mesa once SELinux is enforcing.
+/(vendor|system/vendor)/bin/hw/android\.hardware\.graphics\.allocator-service\.minigbm   u:object_r:hal_graphics_allocator_default_exec:s0
+/(vendor|system/vendor)/lib64/libgallium_dri\.so   u:object_r:same_process_hal_file:s0
+
 # DRM: render nodes for every GL/Vulkan client, card nodes for the composer only.
 # /dev/input, /dev/snd, /dev/iio:device*, /vendor/firmware and /vendor/lib/modules
 # already get the right label from the platform policy.
 /dev/dri(/.*)?                  u:object_r:gpu_device:s0
 /dev/dri/card[0-9]+             u:object_r:graphics_device:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.composer\.hwc3-service\.drm   u:object_r:hal_graphics_composer_default_exec:s0

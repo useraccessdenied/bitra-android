@@ -53,3 +53,74 @@ prebuilt_etc {
     sub_dir: "wifi",
     vendor: true,
 }
+
+// Mesa (freedreno + turnip), cross-built by android/scripts/build_mesa.py.
+
+cc_prebuilt_library_shared {
+    name: "bitra_libEGL_mesa",
+    stem: "libEGL_mesa",
+    srcs: ["mesa/prebuilt/lib64/libEGL_mesa.so"],
+    relative_install_path: "egl",
+    vendor: true,
+    compile_multilib: "64",
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+    shared_libs: ["libcutils", "liblog", "libsync", "libhardware", "libnativewindow", "bitra_libgallium_dri"],
+}
+
+cc_prebuilt_library_shared {
+    name: "bitra_libGLESv1_CM_mesa",
+    stem: "libGLESv1_CM_mesa",
+    srcs: ["mesa/prebuilt/lib64/libGLESv1_CM_mesa.so"],
+    relative_install_path: "egl",
+    vendor: true,
+    compile_multilib: "64",
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+    shared_libs: ["bitra_libgallium_dri"],
+}
+
+cc_prebuilt_library_shared {
+    name: "bitra_libGLESv2_mesa",
+    stem: "libGLESv2_mesa",
+    srcs: ["mesa/prebuilt/lib64/libGLESv2_mesa.so"],
+    relative_install_path: "egl",
+    vendor: true,
+    compile_multilib: "64",
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+    shared_libs: ["bitra_libgallium_dri"],
+}
+
+cc_prebuilt_library_shared {
+    name: "bitra_libgallium_dri",
+    stem: "libgallium_dri",
+    srcs: ["mesa/prebuilt/lib64/libgallium_dri.so"],
+    vendor: true,
+    compile_multilib: "64",
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+    shared_libs: ["libcutils", "liblog", "libsync", "libz"],
+}
+
+cc_prebuilt_library_shared {
+    name: "bitra_vulkan.freedreno",
+    stem: "vulkan.freedreno",
+    srcs: ["mesa/prebuilt/lib64/vulkan.freedreno.so"],
+    relative_install_path: "hw",
+    vendor: true,
+    compile_multilib: "64",
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+    shared_libs: ["libcutils", "liblog", "libsync", "libhardware", "libnativewindow", "libz"],
+}

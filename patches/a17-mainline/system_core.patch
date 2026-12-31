@@ -1,0 +1,20 @@
+diff --git a/libcutils/ashmem-dev.cpp b/libcutils/ashmem-dev.cpp
+index 4d3a70a..a6f0627 100644
+--- a/libcutils/ashmem-dev.cpp
++++ b/libcutils/ashmem-dev.cpp
+@@ -197,12 +197,9 @@ static int __ashmem_check_failure(int fd, int result) {
+ static bool is_memfd_fd(int fd) {
+     std::string fd_path = android::base::StringPrintf("/proc/self/fd/%d", fd);
+     std::string result;
+-    if (!android::base::Readlink(fd_path, &result)) {
+-        ALOGE("readlink(%s) failed: %m", fd_path.c_str());
+-        return false;
+-    }
+-
+-    if (!result.starts_with("/memfd:")) {
++    // bitra: sandboxed processes (Chromium renderer) may not read /proc/self/fd links. There is no /dev/ashmem to
++    // fall back to on this kernel, so let the seal check below decide: an ashmem fd fails F_GET_SEALS.
++    if (android::base::Readlink(fd_path, &result) && !result.starts_with("/memfd:")) {
+         return false;
+     }
+ 

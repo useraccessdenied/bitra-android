@@ -36,5 +36,62 @@ on boot
     chown system system /sys/devices/system/cpu/cpufreq/policy7/scaling_min_freq
     chown system system /sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq
 
+# The ADSP rejects the LPASS clock vote right after it starts, so this probe fails with -EINVAL and is not
+# retried; the codec macros and the sound card wait for it. Bind it again later. Errors when it is already
+# bound are harmless.
+on post-fs-data
+    write /sys/bus/platform/drivers/qcom-sm8250-lpass-lpi-pinctrl/bind 33c0000.pinctrl
+
+on boot
+    write /sys/bus/platform/drivers/qcom-sm8250-lpass-lpi-pinctrl/bind 33c0000.pinctrl
+
+# The QCA6390 firmware reports MAC 00:00:00:00:00:00 (port/docs/35): derive a stable local one from the SoC serial.
+service bitra-wifi-mac /vendor/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do [ -e /sys/class/net/wlan0 ] && break; sleep 1; done; h=$$(echo bitra-wlan:$$(cat /sys/devices/soc0/serial_number) | sha256sum); /system/bin/ip link set wlan0 address 02:$${h:0:2}:$${h:2:2}:$${h:4:2}:$${h:6:2}:$${h:8:2}"
+    user root
+    group root net_admin
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+on post-fs-data
+    start bitra-wifi-mac
+
+# Speaker route: PCM 0 (MultiMedia1) to the two TFA9874s on tertiary MI2S. The example audio HAL sets no routes, and
+# opening PCM 0 without one fails. Retries because the card registers only after the ADSP is up.
+service bitra-mixer /vendor/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do echo 33c0000.pinctrl > /sys/bus/platform/drivers/qcom-sm8250-lpass-lpi-pinctrl/bind; /vendor/bin/tinymix -D 0 'TERT_MI2S_RX Audio Mixer MultiMedia1' 1 && exit 0; sleep 1; done; exit 1"
+    user root
+    group root audio
+    seclabel u:r:su:s0
+    disabled
+    oneshot
+
+# The DSPs load their firmware from /vendor. Once (2026-12-31, first boot after format) all three stayed offline, so start
+# any that did not come up by themselves; writing "start" to a running one only returns an error.
+on post-fs-data
+    write /sys/class/remoteproc/remoteproc0/state start
+    write /sys/class/remoteproc/remoteproc1/state start
+    write /sys/class/remoteproc/remoteproc2/state start
+    start bitra-mixer
+
 on property:sys.boot_completed=1
     swapon_all
+
+# Suspend (s2idle) works, but USB drops while asleep: the service holds a wake lock only while a computer is attached.
+service bitra-wakelock /vendor/bin/sh /vendor/bin/bitra-wakelock.sh
+    user root
+    group root
+    seclabel u:r:su:s0
+
+on boot
+    start bitra-wakelock
+
+# The 6.18 build has no /dev/ashmem and the policy lacks the memfd_class capability: force libcutils to use memfd.
+on early-init
+    setprop sys.use_memfd true
+
+# Bring-up hack: the SM8250 "qcom,prng-ee" block gives Linux no hwrng, and prng_seeder then hangs, which blocks every
+# BoringSSL user. Point it at the kernel CRNG. Replace with a real entropy source before release.
+on init
+    rm /dev/hw_random
+    symlink /dev/urandom /dev/hw_random
+    restart prng_seeder
