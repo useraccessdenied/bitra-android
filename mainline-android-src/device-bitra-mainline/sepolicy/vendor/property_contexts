@@ -1,1 +1,4 @@
 ro.vendor.bitra.    u:object_r:vendor_bitra_prop:s0
+ro.vendor.nfc.allow_fw_download u:object_r:vendor_nfc_prop:s0 exact bool
+vendor.nfc.         u:object_r:vendor_nfc_prop:s0
+persist.vendor.nfc. u:object_r:vendor_nfc_prop:s0

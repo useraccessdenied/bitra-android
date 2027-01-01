@@ -1,0 +1,50 @@
+package {
+    default_applicable_licenses: ["bitra_hexagonrpc_license"],
+}
+
+license {
+    name: "bitra_hexagonrpc_license",
+    license_kinds: ["SPDX-license-identifier-GPL-3.0-or-later"],
+    license_text: ["COPYING"],
+}
+
+// hexagonrpc-rs 6f8f95f5a55a4a3e418e4d82867a4c47ddb0817e.
+// Local changes: Bionic FFI, SDSP-only entry point, no client shell.
+rust_defaults {
+    name: "bitra_rpc_defaults",
+    edition: "2024",
+    vendor: true,
+    lints: "none",
+    clippy_lints: "none",
+}
+
+rust_library_rlib {
+    name: "libhexagonrpc_wire",
+    defaults: ["bitra_rpc_defaults"],
+    crate_name: "hexagonrpc_wire",
+    srcs: ["wire/lib.rs"],
+}
+
+rust_library_rlib {
+    name: "libhexagonfs",
+    defaults: ["bitra_rpc_defaults"],
+    crate_name: "hexagonfs",
+    srcs: ["hexagonfs/lib.rs"],
+}
+
+rust_library_rlib {
+    name: "libhexagonrpc_sys",
+    defaults: ["bitra_rpc_defaults"],
+    crate_name: "hexagonrpc_sys",
+    srcs: ["sys/lib.rs"],
+    rlibs: ["libhexagonrpc_wire"],
+}
+
+rust_binary {
+    name: "hexagonrpcd-bitra",
+    defaults: ["bitra_rpc_defaults"],
+    crate_name: "hexagonrpcd_bitra",
+    srcs: ["daemon/main.rs"],
+    rlibs: ["libhexagonrpc_wire", "libhexagonrpc_sys", "libhexagonfs"],
+    rustlibs: ["liblog_rust", "liblogger"],
+}

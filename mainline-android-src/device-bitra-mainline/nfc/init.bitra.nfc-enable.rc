@@ -1,0 +1,4 @@
+# NfcBootCompletedReceiver disables the NFC app for good on a boot without the NFC feature, which earlier bitra
+# builds were, and /data keeps that across updates. The system user may enable it again; harmless when enabled.
+on property:sys.boot_completed=1
+    exec - system system -- /system/bin/cmd package enable com.android.nfc

@@ -1,0 +1,33 @@
+diff --git a/utils/SysfsBacklightController.cpp b/utils/SysfsBacklightController.cpp
+index 4135785..3f41ebd 100644
+--- a/utils/SysfsBacklightController.cpp
++++ b/utils/SysfsBacklightController.cpp
+@@ -16,6 +16,7 @@
+ 
+ #include "SysfsBacklightController.h"
+ 
++#include <algorithm>
+ #include <limits>
+ #include <linux/fb.h>
+ #include <set>
+@@ -29,6 +30,10 @@
+ // NOLINTNEXTLINE(cert-err58-cpp,warnings-as-errors)
+ static const std::string kBasePath = "/sys/class/backlight";
+ 
++// The lowest level written while the display is on, so that a brightness of 0
++// does not black out the screen. Display off goes through bl_power.
++static constexpr int kMinOnLevel = 16;
++
+ namespace android::drm_hwcomposer {
+ 
+ namespace {
+@@ -179,7 +184,8 @@ auto SysfsBacklightController::SetBrightness(std::optional<float> brightness)
+ 
+   float val = hw_handles_encoding_ ? *brightness : HlgOetf(*brightness);
+ 
+-  int normalized = static_cast<int>(max_ * val);
++  int normalized = std::max(static_cast<int>(max_ * val),
++                            std::min(kMinOnLevel, static_cast<int>(max_)));
+   ALOGV("Set brightness to %f (signal=%f/value=%d)", *brightness, val,
+         normalized);
+   std::string brightness_path(sysfs_path_);

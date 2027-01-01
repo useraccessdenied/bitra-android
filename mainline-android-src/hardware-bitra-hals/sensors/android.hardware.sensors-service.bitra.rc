@@ -2,3 +2,7 @@ service vendor.sensors-bitra /vendor/bin/hw/android.hardware.sensors-service.bit
     class hal
     user system
     group system input
+
+on init
+    # Survive HAL restarts without storing activity on persistent media.
+    mkdir /dev/bitra-steps 0700 system system

@@ -22,7 +22,17 @@ on fs
 on late-fs
     mount_all --late
 
+service vendor.bitra-ssc /vendor/bin/hexagonrpcd-bitra
+    class core
+    user system
+    group system
+    disabled
+    restart_period 2
+
 on post-fs-data
+    mkdir /data/vendor/bitra-ssc 0700 system system
+    restorecon_recursive /data/vendor/bitra-ssc
+    start vendor.bitra-ssc
     mkdir /data/vendor/wifi 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
@@ -56,9 +66,9 @@ service bitra-wifi-mac /vendor/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13
 on post-fs-data
     start bitra-wifi-mac
 
-# Speaker route: PCM 0 (MultiMedia1) to the two TFA9874s on tertiary MI2S. The example audio HAL sets no routes, and
-# opening PCM 0 without one fails. Retries because the card registers only after the ADSP is up.
-service bitra-mixer /vendor/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do echo 33c0000.pinctrl > /sys/bus/platform/drivers/qcom-sm8250-lpass-lpi-pinctrl/bind; /vendor/bin/tinymix -D 0 'TERT_MI2S_RX Audio Mixer MultiMedia1' 1 && exit 0; sleep 1; done; exit 1"
+# Retry LPASS binding until the card appears. A late mixer write here could
+# reconnect the speakers during wired playback. Only probe the control.
+service bitra-mixer /vendor/bin/sh -c "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do echo 33c0000.pinctrl > /sys/bus/platform/drivers/qcom-sm8250-lpass-lpi-pinctrl/bind; /vendor/bin/tinymix -D 0 'TERT_MI2S_RX Audio Mixer MultiMedia1' && exit 0; sleep 1; done; exit 1"
     user root
     group root audio
     seclabel u:r:su:s0

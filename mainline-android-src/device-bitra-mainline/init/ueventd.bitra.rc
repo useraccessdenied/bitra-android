@@ -4,6 +4,8 @@
 
 /dev/dri/*                0666   root       graphics
 
+/dev/fastrpc-sdsp         0600   system     system
+
 # IIO sensors
 /dev/iio:device*          0660   system     system
 /sys/bus/iio/devices/iio:device*    buffer/enable          0660  system  system
@@ -22,3 +24,6 @@
 # GPU / memory frequency (power HAL)
 /sys/class/devfreq/*      min_freq               0664  system  system
 /sys/class/devfreq/*      max_freq               0664  system  system
+
+# NFC HAL
+/dev/nxp-nci              0660   nfc        nfc

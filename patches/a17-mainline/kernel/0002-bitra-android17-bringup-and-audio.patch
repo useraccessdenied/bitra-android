@@ -25,10 +25,10 @@ index f74f8cfc4..c06c5dacb 100644
  
  /*
 diff --git a/arch/arm64/configs/bitra_android.config b/arch/arm64/configs/bitra_android.config
-index 11442e214..1cd6fd431 100644
+index 11442e214..2ab0fb474 100644
 --- a/arch/arm64/configs/bitra_android.config
 +++ b/arch/arm64/configs/bitra_android.config
-@@ -181,7 +181,7 @@ CONFIG_ATH11K_PCI=m
+@@ -181,12 +181,10 @@ CONFIG_ATH11K_PCI=m
  CONFIG_BT=y
  CONFIG_BT_RFCOMM=y
  CONFIG_BT_HIDP=y
@@ -36,8 +36,14 @@ index 11442e214..1cd6fd431 100644
 +CONFIG_BT_HCIUART=m
  CONFIG_BT_HCIUART_QCA=y
  CONFIG_NFC=m
- CONFIG_NFC_NCI=m
-@@ -216,3 +216,7 @@ CONFIG_VIDEO_QCOM_VENUS=m
+-CONFIG_NFC_NCI=m
+-CONFIG_NFC_NXP_NCI=m
+-CONFIG_NFC_NXP_NCI_I2C=m
++CONFIG_NFC_NXP_NCI_CDEV=m
+ 
+ # --- DSPs, sensors, audio, video --------------------------------------------
+ CONFIG_RPMSG_QCOM_GLINK_SMEM=y
+@@ -216,3 +214,7 @@ CONFIG_VIDEO_QCOM_VENUS=m
  
  # --- modem: power control only, the MHI side is not ported (KERNEL-PORT.md) --
  CONFIG_QCOM_EXT_SDX55M=m
@@ -46,10 +52,10 @@ index 11442e214..1cd6fd431 100644
 +CONFIG_TMPFS_POSIX_ACL=y
 +CONFIG_CRYPTO_DEV_QCOM_RNG=y
 diff --git a/arch/arm64/configs/bitra_android_defconfig b/arch/arm64/configs/bitra_android_defconfig
-index a6e5fc317..bd383b98a 100644
+index a6e5fc317..f8ac77011 100644
 --- a/arch/arm64/configs/bitra_android_defconfig
 +++ b/arch/arm64/configs/bitra_android_defconfig
-@@ -1028,7 +1028,7 @@ CONFIG_ATH11K_PCI=m
+@@ -1028,12 +1028,10 @@ CONFIG_ATH11K_PCI=m
  CONFIG_BT=y
  CONFIG_BT_RFCOMM=y
  CONFIG_BT_HIDP=y
@@ -57,8 +63,14 @@ index a6e5fc317..bd383b98a 100644
 +CONFIG_BT_HCIUART=m
  CONFIG_BT_HCIUART_QCA=y
  CONFIG_NFC=m
- CONFIG_NFC_NCI=m
-@@ -1063,3 +1063,7 @@ CONFIG_VIDEO_QCOM_VENUS=m
+-CONFIG_NFC_NCI=m
+-CONFIG_NFC_NXP_NCI=m
+-CONFIG_NFC_NXP_NCI_I2C=m
++CONFIG_NFC_NXP_NCI_CDEV=m
+ 
+ # --- DSPs, sensors, audio, video --------------------------------------------
+ CONFIG_RPMSG_QCOM_GLINK_SMEM=y
+@@ -1063,3 +1061,7 @@ CONFIG_VIDEO_QCOM_VENUS=m
  
  # --- modem: power control only, the MHI side is not ported (KERNEL-PORT.md) --
  CONFIG_QCOM_EXT_SDX55M=m
@@ -66,6 +78,20 @@ index a6e5fc317..bd383b98a 100644
 +CONFIG_TMPFS_XATTR=y
 +CONFIG_TMPFS_POSIX_ACL=y
 +CONFIG_CRYPTO_DEV_QCOM_RNG=y
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
+index 93db1484f..bb59e1eee 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
+@@ -200,8 +200,7 @@ static int _dpu_encoder_phys_cmd_handle_ppdone_timeout(
+ 			  cmd_enc->pp_timeout_report_cnt,
+ 			  atomic_read(&phys_enc->pending_kickoff_cnt));
+ 		msm_disp_snapshot_state(drm_enc->dev);
+-		dpu_core_irq_unregister_callback(phys_enc->dpu_kms,
+-				phys_enc->irq[INTR_IDX_RDPTR]);
++		/* Only control_vblank_irq owns RDPTR and its vblank references. */
+ 	}
+ 
+ 	atomic_add_unless(&phys_enc->pending_kickoff_cnt, -1, 0);
 diff --git a/drivers/input/touchscreen/synaptics_tcm_i2c.c b/drivers/input/touchscreen/synaptics_tcm_i2c.c
 index 24e753c42..f40bd2f84 100644
 --- a/drivers/input/touchscreen/synaptics_tcm_i2c.c
@@ -180,6 +206,663 @@ index 000000000..f0a9222b1
 +	return 0;
 +}
 +console_initcall(bitra_ramlog_init);
+diff --git a/drivers/nfc/Makefile b/drivers/nfc/Makefile
+index 7b1bfde1d..afc74ad05 100644
+--- a/drivers/nfc/Makefile
++++ b/drivers/nfc/Makefile
+@@ -15,6 +15,7 @@ obj-$(CONFIG_NFC_TRF7970A)	+= trf7970a.o
+ obj-$(CONFIG_NFC_ST21NFCA)  	+= st21nfca/
+ obj-$(CONFIG_NFC_ST_NCI)	+= st-nci/
+ obj-$(CONFIG_NFC_NXP_NCI)	+= nxp-nci/
++obj-$(CONFIG_NFC_NXP_NCI_CDEV)	+= nxp-nci/
+ obj-$(CONFIG_NFC_S3FWRN5)	+= s3fwrn5/
+ obj-$(CONFIG_NFC_ST95HF)	+= st95hf/
+ obj-$(CONFIG_NFC_VIRTUAL_NCI)	+= virtual_ncidev.o
+diff --git a/drivers/nfc/nxp-nci/Kconfig b/drivers/nfc/nxp-nci/Kconfig
+index ab6db98b4..a65db5914 100644
+--- a/drivers/nfc/nxp-nci/Kconfig
++++ b/drivers/nfc/nxp-nci/Kconfig
+@@ -23,3 +23,15 @@ config NFC_NXP_NCI_I2C
+ 	  To compile this driver as a module, choose m here. The module will
+ 	  be called nxp_nci_i2c.
+ 	  Say N if unsure.
++
++config NFC_NXP_NCI_CDEV
++	tristate "NXP-NCI raw character device (Android NFC HAL)"
++	depends on I2C && NFC_NXP_NCI_I2C=n
++	help
++	  Exposes an NXP NCI controller on I2C as /dev/nxp-nci, for userspace
++	  NFC stacks such as Android's NXP HAL. It binds the same device as
++	  NFC_NXP_NCI_I2C and does not use the kernel NFC subsystem.
++
++	  To compile this driver as a module, choose m here. The module will
++	  be called nxp-nci-cdev.
++	  Say N if unsure.
+diff --git a/drivers/nfc/nxp-nci/Makefile b/drivers/nfc/nxp-nci/Makefile
+index 3ff713a92..0bb9b63da 100644
+--- a/drivers/nfc/nxp-nci/Makefile
++++ b/drivers/nfc/nxp-nci/Makefile
+@@ -8,3 +8,4 @@ nxp-nci_i2c-objs = i2c.o
+ 
+ obj-$(CONFIG_NFC_NXP_NCI) += nxp-nci.o
+ obj-$(CONFIG_NFC_NXP_NCI_I2C) += nxp-nci_i2c.o
++obj-$(CONFIG_NFC_NXP_NCI_CDEV) += nxp-nci-cdev.o
+diff --git a/drivers/nfc/nxp-nci/nxp-nci-cdev.c b/drivers/nfc/nxp-nci/nxp-nci-cdev.c
+new file mode 100644
+index 000000000..98de0b8f4
+--- /dev/null
++++ b/drivers/nfc/nxp-nci/nxp-nci-cdev.c
+@@ -0,0 +1,610 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Raw NCI character device for NXP NFC controllers on I2C (SN100 family)
++ *
++ * Android's NXP NFC HAL carries the whole NCI stack in userspace and wants a pipe to the chip plus control of the VEN (power) and
++ * firmware-download pins. This driver offers that as /dev/nxp-nci. It is an alternative to nxp-nci_i2c, which binds the same chip to
++ * the in-kernel NCI stack: only one of the two can own the device, so only one should be built.
++ *
++ * The ioctl numbers and the reset sequences are those of NXP's HAL (NfccI2cTransport.h) and of the downstream nq-nci driver.
++ */
++
++#include <linux/delay.h>
++#include <linux/fs.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/interrupt.h>
++#include <linux/ioctl.h>
++#include <linux/irq.h>
++#include <linux/kref.h>
++#include <linux/miscdevice.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/pm_wakeup.h>
++#include <linux/slab.h>
++#include <linux/spinlock.h>
++#include <linux/uaccess.h>
++#include <linux/wait.h>
++
++#define NFC_MAGIC		0xE9
++#define NFC_SET_PWR		_IOW(NFC_MAGIC, 0x01, __u32)
++#define ESE_SET_PWR		_IOW(NFC_MAGIC, 0x02, __u32)
++#define NFC_SET_READ_PENDING	_IOW(NFC_MAGIC, 0x04, __u32)
++#define NFC_GET_GPIO_STATUS	_IOR(NFC_MAGIC, 0x05, __u32)
++
++/* NFC_SET_PWR argument, passed by value (enum NfccResetType in the HAL) */
++enum {
++	PWR_OFF = 0,
++	PWR_ON,
++	PWR_FW_DWNLD_WITH_VEN,
++	PWR_ISO_RST,
++	PWR_FW_DWNLD_HIGH,
++	PWR_RESET,
++	PWR_FW_GPIO_LOW,
++};
++
++/* NFC_GET_GPIO_STATUS: two bits per line (platform_gpios_t in the HAL), -2 = not known */
++#define GPIO_STATUS_IRQ_SHIFT	0
++#define GPIO_STATUS_VEN_SHIFT	2
++#define GPIO_STATUS_FW_SHIFT	4
++#define GPIO_STATUS_UNKNOWN	0x2
++
++/* Largest frame: firmware download, 2 length + 6 header + 512 data + 32 hash + 2 CRC + 4 reserved */
++#define NXP_CDEV_MAX_FRAME	558
++#define NXP_CDEV_WRITE_TRIES	3
++#define NXP_CDEV_WAKE_MS	2000
++#define NCI_HDR_LEN		3
++
++static bool allow_fw_download;
++module_param(allow_fw_download, bool, 0400);
++MODULE_PARM_DESC(allow_fw_download, "Allow NFC firmware download mode (default off)");
++
++struct nxp_cdev {
++	struct kref ref;
++	bool disconnected;
++	struct i2c_client *client;
++	struct miscdevice misc;
++	struct gpio_desc *ven;
++	struct gpio_desc *fw;
++	struct gpio_desc *irq_gpio;	/* optional: only used to report and double-check the line level */
++
++	wait_queue_head_t wq;
++	spinlock_t irq_lock;		/* irq_on */
++	bool irq_on;			/* the handler masks the level interrupt, so "off" after waiting means data is ready */
++	bool irq_wake;
++
++	struct mutex read_lock;		/* one reader at a time, held while waiting; protects buf */
++	struct mutex io_lock;		/* users and hardware access against disconnect */
++	unsigned int users;
++	u8 buf[NXP_CDEV_MAX_FRAME];
++};
++
++struct nxp_cdev_file {
++	struct nxp_cdev *nfc;
++	bool flushed;			/* a close() on this file asks a blocked read() to return */
++};
++
++static void nxp_cdev_free(struct kref *ref)
++{
++	kfree(container_of(ref, struct nxp_cdev, ref));
++}
++
++static void nxp_cdev_put(void *data)
++{
++	struct nxp_cdev *nfc = data;
++
++	kref_put(&nfc->ref, nxp_cdev_free);
++}
++
++static void nxp_cdev_irq_enable(struct nxp_cdev *nfc)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&nfc->irq_lock, flags);
++	if (nfc->irq_on) {
++		spin_unlock_irqrestore(&nfc->irq_lock, flags);
++		return;
++	}
++	nfc->irq_on = true;
++	spin_unlock_irqrestore(&nfc->irq_lock, flags);
++	enable_irq(nfc->client->irq);
++}
++
++static void nxp_cdev_irq_disable(struct nxp_cdev *nfc)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&nfc->irq_lock, flags);
++	if (nfc->irq_on) {
++		nfc->irq_on = false;
++		disable_irq_nosync(nfc->client->irq);
++	}
++	spin_unlock_irqrestore(&nfc->irq_lock, flags);
++}
++
++static irqreturn_t nxp_cdev_irq(int irq, void *data)
++{
++	struct nxp_cdev *nfc = data;
++
++	if (device_may_wakeup(&nfc->client->dev))
++		pm_wakeup_event(&nfc->client->dev, NXP_CDEV_WAKE_MS);
++
++	nxp_cdev_irq_disable(nfc);
++	wake_up(&nfc->wq);
++
++	return IRQ_HANDLED;
++}
++
++/* The interrupt is level-high: it fires at once if the chip already has data. A line that dropped again is not data. */
++static bool nxp_cdev_line_low(struct nxp_cdev *nfc)
++{
++	return nfc->irq_gpio && !gpiod_get_value_cansleep(nfc->irq_gpio);
++}
++
++/* Wait for the chip to raise IRQ. timeout_ms 0 waits forever. Returns 0, -EAGAIN on timeout, -ECANCELED after a flush, -ERESTARTSYS. */
++static int nxp_cdev_wait_data(struct nxp_cdev *nfc, struct nxp_cdev_file *file, unsigned int timeout_ms)
++{
++	long left = timeout_ms ? msecs_to_jiffies(timeout_ms) : MAX_SCHEDULE_TIMEOUT;
++	int ret;
++
++	for (;;) {
++		scoped_guard(mutex, &nfc->io_lock) {
++			if (nfc->disconnected)
++				return -ENODEV;
++			nxp_cdev_irq_enable(nfc);
++		}
++		left = wait_event_interruptible_timeout(nfc->wq,
++				READ_ONCE(nfc->disconnected) || !READ_ONCE(nfc->irq_on) ||
++				(file && READ_ONCE(file->flushed)), left);
++		guard(mutex)(&nfc->io_lock);
++		if (nfc->disconnected)
++			return -ENODEV;
++		/*
++		 * Interrupted: leave the interrupt unmasked. The freezer interrupts the reader on the way into suspend, and the chip must
++		 * still be able to wake the system then. release() masks it if the reader does not come back.
++		 */
++		if (left < 0)
++			return left;
++		if (file && xchg(&file->flushed, false))
++			ret = -ECANCELED;
++		else if (!left)
++			ret = -EAGAIN;
++		else
++			ret = 0;
++		nxp_cdev_irq_disable(nfc);
++		if (ret || !nxp_cdev_line_low(nfc))
++			return ret;
++	}
++}
++
++static ssize_t nxp_cdev_read(struct file *filp, char __user *ubuf, size_t count, loff_t *ppos)
++{
++	struct nxp_cdev_file *file = filp->private_data;
++	struct nxp_cdev *nfc = file->nfc;
++	bool nonblock = filp->f_flags & O_NONBLOCK;
++	int ret;
++
++	if (READ_ONCE(nfc->disconnected))
++		return -ENODEV;
++	if (!count)
++		return 0;
++	count = min_t(size_t, count, NXP_CDEV_MAX_FRAME);
++
++	if (nonblock) {
++		if (!mutex_trylock(&nfc->read_lock))
++			return -EAGAIN;
++	} else if (mutex_lock_interruptible(&nfc->read_lock)) {
++		return -ERESTARTSYS;
++	}
++
++	/* Without an irq gpio the only way to see the level is to unmask the interrupt for a moment */
++	ret = nxp_cdev_wait_data(nfc, file, nonblock ? 5 : 0);
++	if (ret == -ECANCELED) {
++		ret = 0;
++		goto out;
++	}
++	if (ret)
++		goto out;
++
++	mutex_lock(&nfc->io_lock);
++	ret = nfc->disconnected ? -ENODEV : i2c_master_recv(nfc->client, nfc->buf, count);
++	mutex_unlock(&nfc->io_lock);
++	if (ret < 0)
++		goto out;
++
++	if (copy_to_user(ubuf, nfc->buf, ret))
++		ret = -EFAULT;
++out:
++	mutex_unlock(&nfc->read_lock);
++	return ret;
++}
++
++/* A chip in standby does not acknowledge the first transfer, which wakes it: repeat the write. */
++static int nxp_cdev_send(struct nxp_cdev *nfc, const u8 *buf, size_t len)
++{
++	int try, ret = -EIO;
++
++	for (try = 0; try < NXP_CDEV_WRITE_TRIES; try++) {
++		scoped_guard(mutex, &nfc->io_lock) {
++			if (nfc->disconnected)
++				return -ENODEV;
++			ret = i2c_master_send(nfc->client, buf, len);
++		}
++		if (ret == len)
++			return 0;
++		usleep_range(10000, 11000);
++	}
++
++	return ret < 0 ? ret : -EIO;
++}
++
++static ssize_t nxp_cdev_write(struct file *filp, const char __user *ubuf, size_t count, loff_t *ppos)
++{
++	struct nxp_cdev_file *file = filp->private_data;
++	struct nxp_cdev *nfc = file->nfc;
++	u8 *buf;
++	int ret;
++
++	if (READ_ONCE(nfc->disconnected))
++		return -ENODEV;
++	if (!count)
++		return 0;
++	if (count > NXP_CDEV_MAX_FRAME)
++		return -EMSGSIZE;
++
++	buf = memdup_user(ubuf, count);
++	if (IS_ERR(buf))
++		return PTR_ERR(buf);
++
++	/* SN100 also accepts a CORE_RESET command to enter download mode. */
++	if (!allow_fw_download && count >= 4 && buf[0] == 0x20 && buf[1] == 0 &&
++	    buf[2] == 1 && (buf[3] & 0x80))
++		ret = -EPERM;
++	else
++		ret = nxp_cdev_send(nfc, buf, count);
++	kfree(buf);
++	if (ret)
++		return ret;
++
++	/* the downstream driver leaves the chip this gap between frames */
++	usleep_range(1000, 1100);
++
++	return count;
++}
++
++static void nxp_cdev_set_ven(struct nxp_cdev *nfc, int on)
++{
++	gpiod_set_value_cansleep(nfc->ven, on);
++	usleep_range(10000, 10100);
++}
++
++static void nxp_cdev_set_fw(struct nxp_cdev *nfc, int on)
++{
++	gpiod_set_value_cansleep(nfc->fw, on);
++	usleep_range(10000, 10100);
++}
++
++static int nxp_cdev_set_power(struct nxp_cdev *nfc, unsigned long mode)
++{
++	int ret = 0;
++
++	lockdep_assert_held(&nfc->io_lock);
++	switch (mode) {
++	case PWR_OFF:
++		nxp_cdev_set_fw(nfc, 0);
++		nxp_cdev_set_ven(nfc, 0);
++		break;
++	case PWR_ON:
++		nxp_cdev_set_fw(nfc, 0);
++		nxp_cdev_set_ven(nfc, 1);
++		break;
++	case PWR_FW_DWNLD_WITH_VEN:
++	case PWR_FW_DWNLD_HIGH:
++		if (!allow_fw_download)
++			return -EPERM;
++		if (!nfc->fw) {
++			ret = -EOPNOTSUPP;
++			break;
++		}
++		nxp_cdev_set_fw(nfc, 1);
++		if (mode == PWR_FW_DWNLD_WITH_VEN) {
++			nxp_cdev_set_ven(nfc, 0);
++			nxp_cdev_set_ven(nfc, 1);
++		}
++		break;
++	case PWR_RESET:
++		nxp_cdev_set_ven(nfc, 0);
++		nxp_cdev_set_ven(nfc, 1);
++		break;
++	case PWR_FW_GPIO_LOW:
++		nxp_cdev_set_fw(nfc, 0);
++		break;
++	default:
++		ret = -EINVAL;
++	}
++
++	return ret;
++}
++
++static u32 nxp_cdev_gpio_bits(struct gpio_desc *gpio, unsigned int shift)
++{
++	int val = gpio ? gpiod_get_value_cansleep(gpio) : -ENOENT;
++
++	return (val < 0 ? GPIO_STATUS_UNKNOWN : !!val) << shift;
++}
++
++static long nxp_cdev_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
++{
++	struct nxp_cdev_file *file = filp->private_data;
++	struct nxp_cdev *nfc = file->nfc;
++	u32 status;
++
++	scoped_guard(mutex, &nfc->io_lock) {
++		if (nfc->disconnected)
++			return -ENODEV;
++		switch (cmd) {
++		case NFC_SET_PWR:
++			return nxp_cdev_set_power(nfc, arg);
++		case NFC_SET_READ_PENDING:
++			/* only tells the downstream driver who reads the eSE cold-reset answer, which is not supported here */
++			return 0;
++		case NFC_GET_GPIO_STATUS:
++			status = nxp_cdev_gpio_bits(nfc->irq_gpio, GPIO_STATUS_IRQ_SHIFT) |
++				 nxp_cdev_gpio_bits(nfc->ven, GPIO_STATUS_VEN_SHIFT) |
++				 nxp_cdev_gpio_bits(nfc->fw, GPIO_STATUS_FW_SHIFT);
++			break;
++		case ESE_SET_PWR:
++			/* embedded secure element: needs the SPI eSE HAL, not brought up */
++			return -EOPNOTSUPP;
++		default:
++			return -ENOTTY;
++		}
++	}
++	return put_user(status, (u32 __user *)arg);
++}
++
++static int nxp_cdev_open(struct inode *inode, struct file *filp)
++{
++	struct nxp_cdev *nfc = container_of(filp->private_data, struct nxp_cdev, misc);
++	struct nxp_cdev_file *file;
++
++	file = kzalloc(sizeof(*file), GFP_KERNEL);
++	if (!file)
++		return -ENOMEM;
++	/* misc_deregister() serializes with open. */
++	kref_get(&nfc->ref);
++	file->nfc = nfc;
++
++	mutex_lock(&nfc->io_lock);
++	if (!nfc->users++)
++		nxp_cdev_set_power(nfc, PWR_FW_GPIO_LOW);
++	mutex_unlock(&nfc->io_lock);
++
++	filp->private_data = file;
++
++	return stream_open(inode, filp);
++}
++
++/*
++ * The HAL stops its reader thread, and ends its start-up drain, by closing the descriptor under a blocked read() and then joining the
++ * thread. The read holds a file reference, so release() would never run: flush() runs on every close() and ends the read.
++ */
++static int nxp_cdev_flush(struct file *filp, fl_owner_t id)
++{
++	struct nxp_cdev_file *file = filp->private_data;
++
++	WRITE_ONCE(file->flushed, true);
++	wake_up(&file->nfc->wq);
++
++	return 0;
++}
++
++static int nxp_cdev_release(struct inode *inode, struct file *filp)
++{
++	struct nxp_cdev_file *file = filp->private_data;
++	struct nxp_cdev *nfc = file->nfc;
++
++	/* VEN stays as it is: like the stock driver, a closed device keeps its configuration and idles in standby */
++	mutex_lock(&nfc->io_lock);
++	if (!--nfc->users && !nfc->disconnected) {
++		nxp_cdev_irq_disable(nfc);
++		nxp_cdev_set_power(nfc, PWR_FW_GPIO_LOW);
++	}
++	mutex_unlock(&nfc->io_lock);
++
++	kfree(file);
++	nxp_cdev_put(nfc);
++
++	return 0;
++}
++
++static const struct file_operations nxp_cdev_fops = {
++	.owner		= THIS_MODULE,
++	.open		= nxp_cdev_open,
++	.flush		= nxp_cdev_flush,
++	.release	= nxp_cdev_release,
++	.read		= nxp_cdev_read,
++	.write		= nxp_cdev_write,
++	.unlocked_ioctl	= nxp_cdev_ioctl,
++	/*
++	 * No .poll on purpose: select() then returns at once and the HAL blocks in read(), as on the stock kernel. With it the HAL's
++	 * 2 s select() timeout would wake the CPU and log a read error for as long as NFC is on.
++	 */
++};
++
++/* Read one NCI packet into nfc->buf. Probe only: nobody else uses the device yet. */
++static int nxp_cdev_probe_read(struct nxp_cdev *nfc)
++{
++	int ret, len;
++
++	ret = nxp_cdev_wait_data(nfc, NULL, 100);
++	if (ret)
++		return ret;
++	ret = i2c_master_recv(nfc->client, nfc->buf, NCI_HDR_LEN);
++	if (ret != NCI_HDR_LEN)
++		return ret < 0 ? ret : -EIO;
++	len = nfc->buf[2];
++	if (!len)
++		return NCI_HDR_LEN;
++	ret = nxp_cdev_wait_data(nfc, NULL, 100);
++	if (ret)
++		return ret;
++	ret = i2c_master_recv(nfc->client, nfc->buf + NCI_HDR_LEN, len);
++	if (ret != len)
++		return ret < 0 ? ret : -EIO;
++
++	return NCI_HDR_LEN + len;
++}
++
++/* CORE_RESET (keep the configuration): shows that the chip answers and logs its identity. Not fatal, the HAL can recover the chip. */
++static void nxp_cdev_identify(struct nxp_cdev *nfc)
++{
++	static const u8 core_reset[] = { 0x20, 0x00, 0x01, 0x00 };
++	struct device *dev = &nfc->client->dev;
++	u8 *cmd;
++	int ret;
++
++	cmd = kmemdup(core_reset, sizeof(core_reset), GFP_KERNEL);
++	if (!cmd)
++		return;
++	ret = nxp_cdev_send(nfc, cmd, sizeof(core_reset));
++	kfree(cmd);
++	if (!ret)
++		ret = nxp_cdev_probe_read(nfc);		/* CORE_RESET_RSP */
++	if (ret > 0)
++		ret = nxp_cdev_probe_read(nfc);		/* CORE_RESET_NTF; its last four bytes are chip type, ROM, firmware major and minor */
++	if (ret >= NCI_HDR_LEN + 4)
++		dev_info(dev, "NFC controller type %02x, firmware %02x.%02x.%02x\n", nfc->buf[ret - 4], nfc->buf[ret - 3],
++			 nfc->buf[ret - 2], nfc->buf[ret - 1]);
++	else
++		dev_warn(dev, "no valid answer to CORE_RESET (%d)\n", ret);
++}
++
++static int nxp_cdev_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	unsigned long trigger;
++	struct nxp_cdev *nfc;
++	int ret;
++
++	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
++		return -ENODEV;
++	if (client->irq <= 0)
++		return dev_err_probe(dev, -EINVAL, "no interrupt\n");
++
++	nfc = kzalloc(sizeof(*nfc), GFP_KERNEL);
++	if (!nfc)
++		return -ENOMEM;
++	kref_init(&nfc->ref);
++	/* Drop the binding reference after devres has freed the IRQ. */
++	ret = devm_add_action_or_reset(dev, nxp_cdev_put, nfc);
++	if (ret)
++		return ret;
++
++	nfc->client = client;
++	init_waitqueue_head(&nfc->wq);
++	spin_lock_init(&nfc->irq_lock);
++	mutex_init(&nfc->read_lock);
++	mutex_init(&nfc->io_lock);
++	i2c_set_clientdata(client, nfc);
++
++	nfc->ven = devm_gpiod_get(dev, "enable", GPIOD_OUT_LOW);
++	if (IS_ERR(nfc->ven))
++		return dev_err_probe(dev, PTR_ERR(nfc->ven), "enable gpio\n");
++	nfc->fw = devm_gpiod_get_optional(dev, "firmware", GPIOD_OUT_LOW);
++	if (IS_ERR(nfc->fw))
++		return dev_err_probe(dev, PTR_ERR(nfc->fw), "firmware gpio\n");
++	nfc->irq_gpio = devm_gpiod_get_optional(dev, "irq", GPIOD_IN);
++	if (IS_ERR(nfc->irq_gpio))
++		return dev_err_probe(dev, PTR_ERR(nfc->irq_gpio), "irq gpio\n");
++
++	/* The driver masks the line until userspace has read the data, which only works with a level interrupt */
++	trigger = irq_get_trigger_type(client->irq);
++	if (trigger != IRQF_TRIGGER_HIGH)
++		return dev_err_probe(dev, -EINVAL, "interrupt must be level high\n");
++	ret = devm_request_irq(dev, client->irq, nxp_cdev_irq, trigger | IRQF_NO_AUTOEN, "nxp-nci-cdev", nfc);
++	if (ret)
++		return dev_err_probe(dev, ret, "interrupt\n");
++
++	usleep_range(10000, 10100);
++	nxp_cdev_set_ven(nfc, 1);
++	nxp_cdev_identify(nfc);
++
++	device_init_wakeup(dev, true);
++
++	nfc->misc.minor = MISC_DYNAMIC_MINOR;
++	nfc->misc.name = "nxp-nci";
++	nfc->misc.fops = &nxp_cdev_fops;
++	nfc->misc.parent = dev;
++	ret = misc_register(&nfc->misc);
++	if (ret) {
++		device_init_wakeup(dev, false);
++		gpiod_set_value_cansleep(nfc->ven, 0);
++		return dev_err_probe(dev, ret, "misc device\n");
++	}
++
++	return 0;
++}
++
++static void nxp_cdev_remove(struct i2c_client *client)
++{
++	struct nxp_cdev *nfc = i2c_get_clientdata(client);
++
++	misc_deregister(&nfc->misc);
++	mutex_lock(&nfc->io_lock);
++	WRITE_ONCE(nfc->disconnected, true);
++	nxp_cdev_irq_disable(nfc);
++	mutex_unlock(&nfc->io_lock);
++	wake_up_all(&nfc->wq);
++	synchronize_irq(client->irq);
++	device_init_wakeup(&client->dev, false);
++	gpiod_set_value_cansleep(nfc->fw, 0);
++	gpiod_set_value_cansleep(nfc->ven, 0);
++}
++
++static int nxp_cdev_suspend(struct device *dev)
++{
++	struct nxp_cdev *nfc = dev_get_drvdata(dev);
++
++	/* The interrupt is only unmasked while a reader waits (or was frozen waiting), that is while NFC is on */
++	if (device_may_wakeup(dev) && READ_ONCE(nfc->irq_on))
++		nfc->irq_wake = !enable_irq_wake(nfc->client->irq);
++
++	return 0;
++}
++
++static int nxp_cdev_resume(struct device *dev)
++{
++	struct nxp_cdev *nfc = dev_get_drvdata(dev);
++
++	if (nfc->irq_wake) {
++		disable_irq_wake(nfc->client->irq);
++		nfc->irq_wake = false;
++	}
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(nxp_cdev_pm_ops, nxp_cdev_suspend, nxp_cdev_resume);
++
++static const struct of_device_id nxp_cdev_of_match[] = {
++	{ .compatible = "nxp,nxp-nci-i2c" },
++	{}
++};
++MODULE_DEVICE_TABLE(of, nxp_cdev_of_match);
++
++static struct i2c_driver nxp_cdev_driver = {
++	.driver = {
++		.name			= "nxp-nci-cdev",
++		.of_match_table		= nxp_cdev_of_match,
++		.pm			= pm_sleep_ptr(&nxp_cdev_pm_ops),
++		.probe_type		= PROBE_PREFER_ASYNCHRONOUS,
++		.suppress_bind_attrs	= true,
++	},
++	.probe	= nxp_cdev_probe,
++	.remove	= nxp_cdev_remove,
++};
++module_i2c_driver(nxp_cdev_driver);
++
++MODULE_DESCRIPTION("Raw NCI character device for NXP NFC controllers");
++MODULE_LICENSE("GPL");
 diff --git a/drivers/pinctrl/qcom/pinctrl-lpass-lpi.c b/drivers/pinctrl/qcom/pinctrl-lpass-lpi.c
 index 76aed3296..4960dbe64 100644
 --- a/drivers/pinctrl/qcom/pinctrl-lpass-lpi.c
@@ -216,10 +899,96 @@ index a8fc842cc..d7709126e 100644
  
  static void rx_macro_remove(struct platform_device *pdev)
 diff --git a/sound/soc/codecs/lpass-tx-macro.c b/sound/soc/codecs/lpass-tx-macro.c
-index c7d4dc553..dd7d53d9a 100644
+index c7d4dc553..fbd4910be 100644
 --- a/sound/soc/codecs/lpass-tx-macro.c
 +++ b/sound/soc/codecs/lpass-tx-macro.c
-@@ -2383,7 +2383,7 @@ static int tx_macro_probe(struct platform_device *pdev)
+@@ -270,8 +270,6 @@ struct tx_macro {
+ 	struct hpf_work tx_hpf_work[NUM_DECIMATORS];
+ 	struct tx_mute_work tx_mute_dwork[NUM_DECIMATORS];
+ 	unsigned long active_ch_mask[TX_MACRO_MAX_DAIS];
+-	unsigned long active_ch_cnt[TX_MACRO_MAX_DAIS];
+-	int active_decimator[TX_MACRO_MAX_DAIS];
+ 	struct regmap *regmap;
+ 	struct clk *mclk;
+ 	struct clk *npl;
+@@ -886,21 +884,15 @@ static int tx_macro_tx_mixer_put(struct snd_kcontrol *kcontrol,
+ 	u32 enable = ucontrol->value.integer.value[0];
+ 	struct tx_macro *tx = snd_soc_component_get_drvdata(component);
+ 
+-	if (enable) {
+-		if (tx->active_decimator[dai_id] == dec_id)
+-			return 0;
++	/* An AIF can capture several decimators. Replaying a route is a no-op. */
++	if (!!enable == test_bit(dec_id, &tx->active_ch_mask[dai_id]))
++		return 0;
+ 
++	if (enable)
+ 		set_bit(dec_id, &tx->active_ch_mask[dai_id]);
+-		tx->active_ch_cnt[dai_id]++;
+-		tx->active_decimator[dai_id] = dec_id;
+-	} else {
+-		if (tx->active_decimator[dai_id] == -1)
+-			return 0;
+-
+-		tx->active_ch_cnt[dai_id]--;
++	else
+ 		clear_bit(dec_id, &tx->active_ch_mask[dai_id]);
+-		tx->active_decimator[dai_id] = -1;
+-	}
++
+ 	snd_soc_dapm_mixer_update_power(widget->dapm, kcontrol, enable, update);
+ 
+ 	return 1;
+@@ -1178,7 +1170,7 @@ static int tx_macro_get_channel_map(const struct snd_soc_dai *dai,
+ 	case TX_MACRO_AIF2_CAP:
+ 	case TX_MACRO_AIF3_CAP:
+ 		*tx_slot = tx->active_ch_mask[dai->id];
+-		*tx_num = tx->active_ch_cnt[dai->id];
++		*tx_num = hweight_long(*tx_slot);
+ 		break;
+ 	default:
+ 		break;
+@@ -1190,22 +1182,12 @@ static int tx_macro_digital_mute(struct snd_soc_dai *dai, int mute, int stream)
+ {
+ 	struct snd_soc_component *component = dai->component;
+ 	struct tx_macro *tx = snd_soc_component_get_drvdata(component);
+-	u8 decimator;
+-
+-	/* active decimator not set yet */
+-	if (tx->active_decimator[dai->id] == -1)
+-		return 0;
++	unsigned long decimator;
+ 
+-	decimator = tx->active_decimator[dai->id];
+-
+-	if (mute)
+-		snd_soc_component_write_field(component,
+-					      CDC_TXn_TX_PATH_CTL(decimator),
+-					      CDC_TXn_PGA_MUTE_MASK, 0x1);
+-	else
+-		snd_soc_component_update_bits(component,
+-					      CDC_TXn_TX_PATH_CTL(decimator),
+-					      CDC_TXn_PGA_MUTE_MASK, 0x0);
++	for_each_set_bit(decimator, &tx->active_ch_mask[dai->id], TX_MACRO_DEC_MAX)
++		snd_soc_component_update_bits(component, CDC_TXn_TX_PATH_CTL(decimator),
++					      CDC_TXn_PGA_MUTE_MASK,
++					      mute ? CDC_TXn_PGA_MUTE_MASK : 0);
+ 
+ 	return 0;
+ }
+@@ -2309,11 +2291,6 @@ static int tx_macro_probe(struct platform_device *pdev)
+ 
+ 	tx->dev = dev;
+ 
+-	/* Set active_decimator default value */
+-	tx->active_decimator[TX_MACRO_AIF1_CAP] = -1;
+-	tx->active_decimator[TX_MACRO_AIF2_CAP] = -1;
+-	tx->active_decimator[TX_MACRO_AIF3_CAP] = -1;
+-
+ 	/* set MCLK and NPL rates */
+ 	clk_set_rate(tx->mclk, MCLK_FREQ);
+ 	clk_set_rate(tx->npl, MCLK_FREQ);
+@@ -2383,7 +2360,7 @@ static int tx_macro_probe(struct platform_device *pdev)
  err:
  	lpass_macro_pds_exit(tx->pds);
  
@@ -241,6 +1010,816 @@ index 92c177b82..7bae0e685 100644
  }
  
  static void va_macro_remove(struct platform_device *pdev)
+diff --git a/sound/soc/codecs/tfa987x.c b/sound/soc/codecs/tfa987x.c
+index 301191cbf..8da7f2228 100644
+--- a/sound/soc/codecs/tfa987x.c
++++ b/sound/soc/codecs/tfa987x.c
+@@ -8,8 +8,11 @@
+ #include <linux/bitfield.h>
+ #include <linux/i2c.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
+ #include <linux/regmap.h>
+ #include <sound/soc.h>
++#include "../qcom/qdsp6/q6afe.h"
+ 
+ #define TFA987X_SYS_CTRL0		0x00
+ #define TFA987X_SYS_CTRL0_PWDN_MSK	BIT(0)
+@@ -85,14 +88,81 @@
+ #define TFA9874_DCDC_CTRL6_DCVOF_MSK	GENMASK(8,  3)
+ #define TFA9874_DCDC_CTRL6_DCVOS_MSK	GENMASK(14,  9)
+ 
++/* A route may inhibit an amplifier, but may never override a DAI mute. */
++struct tfa9874_bitra {
++	struct mutex lock;
++	bool enabled;
++	bool muted;
++};
++
++static int bitra_amp_update(struct snd_soc_component *component,
++			    struct tfa9874_bitra *amp, bool enabled, bool muted)
++{
++	int ret;
++
++	ret = snd_soc_component_update_bits(component, TFA987X_SYS_CTRL0,
++					    TFA987X_SYS_CTRL0_AMPE_MSK,
++					    enabled && !muted ? TFA987X_SYS_CTRL0_AMPE_MSK : 0);
++	if (ret < 0)
++		return ret;
++
++	amp->enabled = enabled;
++	amp->muted = muted;
++	return 0;
++}
++
++static int bitra_amp_get(struct snd_kcontrol *kctl, struct snd_ctl_elem_value *value)
++{
++	struct snd_soc_component *component = snd_soc_kcontrol_component(kctl);
++	struct tfa9874_bitra *amp = snd_soc_component_get_drvdata(component);
++
++	guard(mutex)(&amp->lock);
++	value->value.integer.value[0] = amp->enabled;
++	return 0;
++}
++
++static int bitra_amp_put(struct snd_kcontrol *kctl, struct snd_ctl_elem_value *value)
++{
++	struct snd_soc_component *component = snd_soc_kcontrol_component(kctl);
++	struct tfa9874_bitra *amp = snd_soc_component_get_drvdata(component);
++	bool enabled = !!value->value.integer.value[0];
++	int ret;
++
++	guard(mutex)(&amp->lock);
++	if (amp->enabled == enabled)
++		return 0;
++	ret = bitra_amp_update(component, amp, enabled, amp->muted);
++	return ret ?: 1;
++}
++
++static const struct snd_kcontrol_new bitra_amp_controls[] = {
++	SOC_SINGLE_EXT("Playback Switch", SND_SOC_NOPM, 0, 1, 0,
++		       bitra_amp_get, bitra_amp_put),
++};
++
++static int tfa987x_component_probe(struct snd_soc_component *component)
++{
++	if (!snd_soc_component_get_drvdata(component))
++		return 0;
++
++	return snd_soc_add_component_controls(component, bitra_amp_controls,
++					      ARRAY_SIZE(bitra_amp_controls));
++}
++
+ static int tfa987x_digital_mute(struct snd_soc_dai *codec_dai, int mute, int stream)
+ {
+ 	struct snd_soc_component *component = codec_dai->component;
++	struct tfa9874_bitra *amp = snd_soc_component_get_drvdata(component);
+ 	int val = mute ? 0 : TFA987X_SYS_CTRL0_AMPE_MSK;
+ 
+ 	if (stream != SNDRV_PCM_STREAM_PLAYBACK)
+ 		return 0;
+ 
++	if (amp) {
++		guard(mutex)(&amp->lock);
++		return bitra_amp_update(component, amp, amp->enabled, mute);
++	}
++
+ 	snd_soc_component_update_bits(component, TFA987X_SYS_CTRL0,
+ 						 TFA987X_SYS_CTRL0_AMPE_MSK, val);
+ 
+@@ -110,6 +180,7 @@ static const struct snd_soc_dapm_route tfa987x_dapm_routes[] = {
+ };
+ 
+ static const struct snd_soc_component_driver tfa987x_component = {
++	.probe			= tfa987x_component_probe,
+ 	.dapm_widgets		= tfa987x_dapm_widgets,
+ 	.num_dapm_widgets	= ARRAY_SIZE(tfa987x_dapm_widgets),
+ 	.dapm_routes		= tfa987x_dapm_routes,
+@@ -137,6 +208,21 @@ static struct snd_soc_dai_driver tfa987x_dai = {
+ 	.ops = &tfa987x_dai_ops,
+ };
+ 
++/* realme GT Neo 2: 24 bits in 32-bit slots, see tfa9874_bitra_feedback() */
++static struct snd_soc_dai_driver tfa987x_bitra_dai = {
++	.name = "tfa987x-hifi",
++	.playback = {
++		.stream_name	= "HiFi Playback",
++		.formats	= SNDRV_PCM_FMTBIT_S24_LE,
++		.rates		= SNDRV_PCM_RATE_48000,
++		.rate_min	= 48000,
++		.rate_max	= 48000,
++		.channels_min	= 1,
++		.channels_max	= 2,
++	},
++	.ops = &tfa987x_dai_ops,
++};
++
+ static const struct regmap_config tfa987x_regmap_config = {
+ 	.reg_bits = 8,
+ 	.val_bits = 16,
+@@ -145,7 +231,7 @@ static const struct regmap_config tfa987x_regmap_config = {
+ 
+ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
+ {
+-	u32 mcc, dcvof, dcvos, dctrip, dctrip2 = 0;
++	u32 mcc = 0, dcvof = 0, dcvos = 0, dctrip = 0, dctrip2 = 0;
+ 	int i;
+ 	u32 *dest[] = { &mcc, &dcvof, &dcvos, &dctrip, &dctrip2 };
+ 	const char *props[] = { "max-coil-current",
+@@ -191,7 +277,7 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
+ 					FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOF_MSK, dcvof));
+ 
+ 		if (dcvos)
+-			regmap_update_bits(rmap, TFA987X_DCDC_CTRL0,
++			regmap_update_bits(rmap, TFA987X_DCDC_CTRL6,
+ 					TFA9874_DCDC_CTRL6_DCVOS_MSK,
+ 					FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOS_MSK, dcvos));
+ 		break;
+@@ -216,6 +302,145 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
+ 	return true;
+ }
+ 
++/*
++ * TFA9874 N1C (0x0c74): the manufacturer's optimal register settings, from the vendor tfa98xx driver
++ * (tfa_init_v6.c). They sit behind the key registers.
++ */
++static int tfa9874_c74_trims(struct regmap *rmap)
++{
++	static const struct reg_sequence trims[] = {
++		{ 0x02, 0x22c8 }, { 0x52, 0x57dc }, { 0x53, 0x003e }, { 0x56, 0x0400 },
++		{ 0x61, 0x0110 }, { 0x6f, 0x00a5 }, { 0x70, 0x07f8 }, { 0x73, 0x0047 },
++		{ 0x74, 0x5098 }, { 0x75, 0x8d28 }, { 0x80, 0x0000 }, { 0x83, 0x0799 },
++		{ 0x84, 0x0081 },
++	};
++	unsigned int key;
++	int ret;
++
++	ret = regmap_write(rmap, 0x0f, 0x5a6b);
++	ret = ret ?: regmap_read(rmap, 0xfb, &key);
++	if (ret)
++		return ret;
++	ret = regmap_write(rmap, 0xa0, key ^ 0x005a);
++	ret = ret ?: regmap_write(rmap, 0x0f, 0x5a6b);
++	ret = ret ?: regmap_update_bits(rmap, 0xa1, GENMASK(7, 0), 0x5a);
++	ret = ret ?: regmap_write(rmap, 0x0f, 0);
++
++	return ret ?: regmap_multi_reg_write(rmap, trims, ARRAY_SIZE(trims));
++}
++
++/*
++ * Boost and gain settings of the stock speaker profile (tfa98xx.cnt) of the realme GT Neo 2. Stock runs them with
++ * a speaker protection algorithm in the DSP, which does not exist here. So the boost voltages are only ever lowered
++ * from their reset values, never raised, and the playback level is attenuated by 6 dB.
++ */
++static int tfa9874_bitra_tuning(struct device *dev, struct regmap *rmap, u32 channel)
++{
++	unsigned int boost;
++	u32 first, second;
++	int ret;
++
++	/*
++	 * There is no protection algorithm: attenuate by 6 dB in the amplifier itself (INPLEV), where no
++	 * software path can bypass it.
++	 */
++	ret = regmap_update_bits(rmap, 0x02, BIT(4), BIT(4));
++	/* coil current 12, boost control 3, coil current limit enable */
++	ret = ret ?: regmap_update_bits(rmap, 0x70, GENMASK(6, 3) | GENMASK(8, 7) | BIT(9),
++				 FIELD_PREP(GENMASK(6, 3), 12) | FIELD_PREP(GENMASK(8, 7), 3) | BIT(9));
++	/* boost tracking, first trip level 10, hold time 8 */
++	ret = ret ?: regmap_update_bits(rmap, 0x74, BIT(3) | GENMASK(8, 4) | GENMASK(13, 9),
++					BIT(3) | FIELD_PREP(GENMASK(8, 4), 10) |
++					FIELD_PREP(GENMASK(13, 9), 8));
++	/* second trip level 5, adaptive trip level 16 */
++	ret = ret ?: regmap_update_bits(rmap, 0x75, GENMASK(7, 3) | GENMASK(12, 8),
++					FIELD_PREP(GENMASK(7, 3), 5) | FIELD_PREP(GENMASK(12, 8), 16));
++	/* first and second boost voltage */
++	ret = ret ?: regmap_read(rmap, 0x76, &boost);
++	if (ret)
++		return ret;
++	first = min_t(u32, FIELD_GET(GENMASK(8, 3), boost), 30);
++	second = min_t(u32, FIELD_GET(GENMASK(14, 9), boost), channel ? 55 : 51);
++	dev_info(dev, "boost voltage codes: reset %lu/%lu, using %u/%u\n",
++		 FIELD_GET(GENMASK(8, 3), boost), FIELD_GET(GENMASK(14, 9), boost), first, second);
++	ret = regmap_update_bits(rmap, 0x76, GENMASK(8, 3) | GENMASK(14, 9),
++				 FIELD_PREP(GENMASK(8, 3), first) | FIELD_PREP(GENMASK(14, 9), second));
++	/* speaker gain of the TDM input, low-noise mode 0, no low-power mode 1 */
++	ret = ret ?: regmap_update_bits(rmap, 0x61, GENMASK(9, 6),
++					FIELD_PREP(GENMASK(9, 6), channel ? 5 : 6));
++	ret = ret ?: regmap_update_bits(rmap, 0x62, GENMASK(15, 14), 0);
++	return ret ?: regmap_update_bits(rmap, 0x64, GENMASK(15, 14), FIELD_PREP(GENMASK(15, 14), 2));
++}
++
++/*
++ * realme GT Neo 2: the stock slot layout on a 2 x 32-bit frame (tfa98xx.cnt). Each amplifier returns
++ * its current feedback on SD0 to the speaker protection algorithm in the audio DSP, which also
++ * needs the speaker resistance measured at the factory (kept in the amplifier's MTP memory).
++ */
++static int tfa9874_bitra_feedback(struct device *dev, struct regmap *rmap, u32 channel)
++{
++	static const struct {
++		u16 field;	/* register, first bit, width - 1 */
++		u16 value[2];	/* top, bottom */
++	} fields[] = {
++		{ 0x20c3, { 2, 2 } },		/* 64 bit clocks per frame */
++		{ 0x2144, { 31, 31 } },		/* slot length */
++		{ 0x2224, { 31, 31 } },		/* sample size */
++		{ 0x2300, { 1, 1 } },		/* speaker sink */
++		{ 0x2310, { 1, 1 } },		/* data source */
++		{ 0x2330, { 1, 1 } },		/* current sense source */
++		{ 0x2340, { 0, 0 } },		/* voltage sense source */
++		{ 0x2603, { 0, 1 } },		/* speaker slot */
++		{ 0x2643, { 1, 0 } },		/* data slot */
++		{ 0x26c3, { 0, 1 } },		/* current sense slot */
++		{ 0x2703, { 1, 0 } },		/* voltage sense slot */
++		{ 0x6802, { 3, 3 } },		/* source mapping */
++		{ 0x6831, { 1, 1 } },		/* source A */
++		{ 0x6851, { 2, 2 } },		/* source B */
++	};
++	unsigned int status, re25;
++	int i, ret = 0;
++
++	if (channel >= ARRAY_SIZE(fields[0].value))
++		return -EINVAL;
++
++	for (i = 0; !ret && i < ARRAY_SIZE(fields); i++) {
++		unsigned int shift = (fields[i].field >> 4) & 0xf;
++		unsigned int mask = GENMASK(shift + (fields[i].field & 0xf), shift);
++
++		ret = regmap_update_bits(rmap, fields[i].field >> 8, mask,
++					 fields[i].value[channel] << shift);
++	}
++	ret = ret ?: regmap_read(rmap, 0xf0, &status);
++	ret = ret ?: regmap_read(rmap, 0xf5, &re25);
++	if (ret)
++		return ret;
++
++	/* MTPEX: the factory calibration has run. Per-unit values stay out of the log. */
++	if (!(status & BIT(1)) || re25 < 5000 || re25 > 8000) {
++		dev_warn(dev, "no usable speaker calibration\n");
++		return 0;
++	}
++#if IS_REACHABLE(CONFIG_SND_SOC_QDSP6_AFE)
++	/* stock order: the bottom amplifier is the DSP's first channel */
++	q6afe_tfadsp_set_re25(channel ? 0 : 1, re25);
++	dev_info(dev, "speaker calibration passed to the DSP\n");
++#endif
++	return 0;
++}
++
++static void tfa987x_show_tuning(struct device *dev, struct regmap *rmap, const char *when)
++{
++	static const u8 regs[] = { 0x02, 0x52, 0x61, 0x64, 0x70, 0x74, 0x75, 0x76 };
++	unsigned int v[ARRAY_SIZE(regs)] = {};
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(regs); i++)
++		regmap_read(rmap, regs[i], &v[i]);
++	dev_info(dev, "%s: 02=%04x 52=%04x 61=%04x 64=%04x 70=%04x 74=%04x 75=%04x 76=%04x\n",
++		 when, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
++}
++
+ static int tfa987x_i2c_probe(struct i2c_client *i2c)
+ {
+ 	struct device *dev = &i2c->dev;
+@@ -252,11 +477,35 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
+ 	/* Perform soft reset */
+ 	regmap_write(rmap, TFA987X_SYS_CTRL0, TFA987X_SYS_CTRL0_I2CR_MSK);
+ 
++	tfa987x_show_tuning(dev, rmap, "reset values");
++	if (rev == 0x0c74) {
++		ret = tfa9874_c74_trims(rmap);
++		if (ret)
++			return dev_err_probe(dev, ret, "Failed to write the trim settings\n");
++	}
++
+ 	/* Setup DC-DC Converter if we have configuration */
+ 	regmap_update_bits(rmap, TFA987X_SYS_CTRL0, TFA987X_SYS_CTRL0_DCDC_MSK,
+ 			   FIELD_PREP(TFA987X_SYS_CTRL0_DCDC_MSK,
+ 				   (u16) tfa987x_setup_dcdc(dev, rmap, rev)));
+ 
++	if (rev == 0x0c74 && of_machine_is_compatible("realme,bitra")) {
++		struct tfa9874_bitra *amp;
++
++		amp = devm_kzalloc(dev, sizeof(*amp), GFP_KERNEL);
++		if (!amp)
++			return -ENOMEM;
++		mutex_init(&amp->lock);
++		amp->enabled = true;
++		amp->muted = true;
++		i2c_set_clientdata(i2c, amp);
++
++		ret = tfa9874_bitra_tuning(dev, rmap, channel_index);
++		if (ret)
++			return dev_err_probe(dev, ret, "Failed to tune the amplifier\n");
++	}
++	tfa987x_show_tuning(dev, rmap, "tuned");
++
+ 	/* Disable DPSA */
+ 	regmap_update_bits(rmap, TFA987X_AUDIO_CTRL,
+ 				 TFA987X_AUDIO_CTRL_DPSA_MSK, 0);
+@@ -285,6 +534,12 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
+ 				 TFA987X_TDM_CFG6_SPKS_MSK,
+ 				 FIELD_PREP(TFA987X_TDM_CFG6_SPKS_MSK, channel_index));
+ 
++	if (rev == 0x0c74 && of_machine_is_compatible("realme,bitra")) {
++		ret = tfa9874_bitra_feedback(dev, rmap, channel_index);
++		if (ret)
++			return dev_err_probe(dev, ret, "Failed to set up the speaker feedback\n");
++	}
++
+ 	if ((rev & 0xff) == 0x72)
+ 		regmap_update_bits(rmap, TFA987X_MODE1_DET1,
+ 				 TFA987X_MODE1_DET1_LPM1MODE_MSK,
+@@ -299,7 +554,8 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
+ 				 TFA987X_SYS_CTRL1_MANSCONF_MSK);
+ 
+ 	return devm_snd_soc_register_component(dev, &tfa987x_component,
+-						    &tfa987x_dai, 1);
++			rev == 0x0c74 && of_machine_is_compatible("realme,bitra") ?
++			&tfa987x_bitra_dai : &tfa987x_dai, 1);
+ }
+ 
+ static const struct of_device_id tfa987x_of_match[] = {
+diff --git a/sound/soc/codecs/wcd938x.c b/sound/soc/codecs/wcd938x.c
+index e1a4783b9..d94bec995 100644
+--- a/sound/soc/codecs/wcd938x.c
++++ b/sound/soc/codecs/wcd938x.c
+@@ -1848,13 +1848,12 @@ static int wcd938x_get_swr_port(struct snd_kcontrol *kcontrol,
+ 	struct wcd938x_sdw_priv *wcd;
+ 	struct soc_mixer_control *mixer = (struct soc_mixer_control *)kcontrol->private_value;
+ 	int dai_id = mixer->shift;
+-	int portidx, ch_idx = mixer->reg;
++	int ch_idx = mixer->reg;
+ 
+ 
+ 	wcd = wcd938x->sdw_priv[dai_id];
+-	portidx = wcd->ch_info[ch_idx].port_num;
+-
+-	ucontrol->value.integer.value[0] = wcd->port_enable[portidx];
++	/* ADC1/2 and ADC3/4 each share a port but have independent bits. */
++	ucontrol->value.integer.value[0] = wcd->port_enable[ch_idx];
+ 
+ 	return 0;
+ }
+@@ -1880,7 +1879,7 @@ static int wcd938x_set_swr_port(struct snd_kcontrol *kcontrol,
+ 	else
+ 		enable = false;
+ 
+-	wcd->port_enable[portidx] = enable;
++	wcd->port_enable[ch_idx] = enable;
+ 
+ 	wcd938x_connect_port(wcd, portidx, ch_idx, enable);
+ 
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index ac5b75276..64f6ed24b 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -7,6 +7,8 @@
+ #include <linux/kernel.h>
+ #include <linux/uaccess.h>
+ #include <linux/wait.h>
++#include <linux/firmware.h>
++#include <linux/unaligned.h>
+ #include <linux/jiffies.h>
+ #include <linux/sched.h>
+ #include <linux/module.h>
+@@ -32,6 +34,19 @@
+ #define AFE_PORT_CMDRSP_GET_PARAM_V2	0x00010106
+ #define AFE_PARAM_ID_HDMI_CONFIG	0x00010210
+ #define AFE_MODULE_AUDIO_DEV_INTERFACE	0x0001020C
++#define AFE_PARAM_ID_SET_TOPOLOGY	0x0001025A
++#define AFE_API_VERSION_TOPOLOGY_V1	0x1
++/* NXP TFADSP speaker protection, part of the realme GT Neo 2 ADSP firmware */
++#define AFE_TOPOLOGY_ID_TFADSP_RX	0x1000B910
++#define AFE_TOPOLOGY_ID_TFADSP_TX	0x1000B909
++#define AFE_MODULE_ID_TFADSP_RX		0x1000B911
++#define AFE_MODULE_ID_TFADSP_TX		0x1000B912
++#define AFE_PARAM_ID_TFADSP_RX_CFG	0x1000B921
++/* the same number enables the RX and the TX module */
++#define AFE_PARAM_ID_TFADSP_ENABLE	0x1000B920
++#define TFADSP_MAX_RECORD		2048
++/* module, parameter and message data of the stock calibration database */
++#define TFADSP_FIRMWARE	"qcom/sm8250/realme/bitra/tfadsp-speaker.bin"
+ #define AFE_MODULE_TDM			0x0001028A
+ 
+ #define AFE_PARAM_ID_CDC_SLIMBUS_SLAVE_CFG 0x00010235
+@@ -380,6 +395,9 @@ struct q6afe {
+ 	wait_queue_head_t wait;
+ 	struct list_head port_list;
+ 	spinlock_t port_list_lock;
++	const struct firmware *tfadsp_fw;
++	struct q6afe_port *tfadsp_tx;
++	bool tfadsp_tx_started;
+ };
+ 
+ struct afe_port_cmd_device_start {
+@@ -641,6 +659,7 @@ struct q6afe_port {
+ 	struct q6afe *afe;
+ 	struct kref refcount;
+ 	struct list_head node;
++	bool tfadsp;
+ };
+ 
+ struct afe_cmd_remote_lpass_core_hw_vote_request {
+@@ -960,6 +979,9 @@ static struct q6afe_port *q6afe_find_port(struct q6afe *afe, int token)
+ 	return ret;
+ }
+ 
++static struct q6afe_port *__q6afe_port_get(struct q6afe *afe, struct device *dev,
++					   int id);
++
+ static int q6afe_callback(struct apr_device *adev, struct apr_resp_pkt *data)
+ {
+ 	struct q6afe *afe = dev_get_drvdata(&adev->dev);
+@@ -1278,6 +1300,8 @@ int q6afe_port_set_sysclk(struct q6afe_port *port, int clk_id,
+ }
+ EXPORT_SYMBOL_GPL(q6afe_port_set_sysclk);
+ 
++static void q6afe_tfadsp_stop_feedback(struct q6afe *afe);
++
+ /**
+  * q6afe_port_stop() - Stop a afe port
+  *
+@@ -1325,6 +1349,8 @@ int q6afe_port_stop(struct q6afe_port *port)
+ 		dev_err(afe->dev, "AFE close failed %d\n", ret);
+ 
+ 	kfree(pkt);
++	if (port_id == AFE_PORT_ID_TERTIARY_MI2S_RX)
++		q6afe_tfadsp_stop_feedback(afe);
+ 	return ret;
+ }
+ EXPORT_SYMBOL_GPL(q6afe_port_stop);
+@@ -1676,6 +1702,224 @@ EXPORT_SYMBOL_GPL(q6afe_cdc_dma_port_prepare);
+  *
+  * Return: Will be an negative on packet size on success.
+  */
++/* Calibrated speaker resistance of each amplifier, in mOhm, in the order of the DSP's two channels. */
++static u16 q6afe_tfadsp_re25[2];
++
++void q6afe_tfadsp_set_re25(unsigned int channel, u16 mohm)
++{
++	if (channel < ARRAY_SIZE(q6afe_tfadsp_re25))
++		WRITE_ONCE(q6afe_tfadsp_re25[channel], mohm);
++}
++EXPORT_SYMBOL_GPL(q6afe_tfadsp_set_re25);
++
++static int q6afe_tfadsp_set_topology(struct q6afe_port *port, u32 id)
++{
++	struct {
++		u32 minor_version;
++		u32 topology_id;
++	} __packed topology = {
++		.minor_version = AFE_API_VERSION_TOPOLOGY_V1,
++		.topology_id = id,
++	};
++
++	return q6afe_port_set_param_v2(port, &topology,
++				       AFE_PARAM_ID_SET_TOPOLOGY,
++				       AFE_MODULE_AUDIO_DEV_INTERFACE,
++				       sizeof(topology));
++}
++
++/*
++ * The firmware file holds records {module, parameter, length, data padded to 4}. Check all of it
++ * before anything is sent: both modules with their enable record, and nothing else.
++ */
++static int q6afe_tfadsp_check_firmware(const struct firmware *fw)
++{
++	bool rx = false, tx = false;
++	size_t pos = 0;
++
++	while (fw->size - pos >= 12) {
++		u32 mid = get_unaligned_le32(fw->data + pos);
++		u32 pid = get_unaligned_le32(fw->data + pos + 4);
++		u32 len = get_unaligned_le32(fw->data + pos + 8);
++
++		pos += 12;
++		if (!len || len > TFADSP_MAX_RECORD || !IS_ALIGNED(len, 4) ||
++		    len > fw->size - pos)
++			return -EINVAL;
++		if (mid == AFE_MODULE_ID_TFADSP_RX)
++			rx |= pid == AFE_PARAM_ID_TFADSP_ENABLE;
++		else if (mid == AFE_MODULE_ID_TFADSP_TX)
++			tx |= pid == AFE_PARAM_ID_TFADSP_ENABLE;
++		else
++			return -EINVAL;
++		pos += len;
++	}
++
++	return pos == fw->size && rx && tx ? 0 : -EINVAL;
++}
++
++/* The APR transport refuses a large packet when it has no buffer free at that moment: retry. */
++static int q6afe_tfadsp_set(struct q6afe_port *port, const void *data,
++			    u32 param, u32 module, int len)
++{
++	int ret, tries = 3;
++
++	do {
++		ret = q6afe_port_set_param_v2(port, (void *)data, param, module, len);
++		if (ret)
++			msleep(10);
++	} while (ret && --tries);
++
++	return ret;
++}
++
++static int q6afe_tfadsp_send_config(struct q6afe_port *port, u32 module)
++{
++	const struct firmware *fw = port->afe->tfadsp_fw;
++	size_t pos = 0;
++
++	while (pos < fw->size) {
++		u32 mid = get_unaligned_le32(fw->data + pos);
++		u32 pid = get_unaligned_le32(fw->data + pos + 4);
++		u32 len = get_unaligned_le32(fw->data + pos + 8);
++
++		pos += 12;
++		if (mid == module) {
++			int ret = q6afe_tfadsp_set(port, fw->data + pos, pid,
++						   mid, len);
++
++			if (ret)
++				return ret;
++		}
++		pos += len;
++	}
++
++	return 0;
++}
++
++/* A module that is not completely set up must not process the audio. */
++static void q6afe_tfadsp_disable(struct q6afe_port *port, u32 module)
++{
++	u32 enable = 0;
++
++	if (q6afe_tfadsp_set(port, &enable, AFE_PARAM_ID_TFADSP_ENABLE, module,
++			     sizeof(enable)))
++		dev_err(port->afe->dev, "tfadsp: cannot disable module %#x\n", module);
++}
++
++static bool q6afe_tfadsp_calibrated(void)
++{
++	return READ_ONCE(q6afe_tfadsp_re25[0]) && READ_ONCE(q6afe_tfadsp_re25[1]);
++}
++
++/* Replaces the placeholder resistance of the stock table with this unit's. */
++static int q6afe_tfadsp_send_calibration(struct q6afe_port *port)
++{
++	u8 msg[12] = { 0x00, 0x81, 0x05 };
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(q6afe_tfadsp_re25); i++)
++		put_unaligned_be24(READ_ONCE(q6afe_tfadsp_re25[i]) * 65536U / 1000,
++				   &msg[3 + 3 * i]);
++	return q6afe_tfadsp_set(port, msg, AFE_PARAM_ID_TFADSP_RX_CFG,
++				AFE_MODULE_ID_TFADSP_RX, sizeof(msg));
++}
++
++static void q6afe_tfadsp_stop_feedback(struct q6afe *afe)
++{
++	int ret;
++
++	if (!afe->tfadsp_tx_started)
++		return;
++	ret = q6afe_port_stop(afe->tfadsp_tx);
++	if (ret)
++		dev_err(afe->dev, "tfadsp: feedback port did not stop: %d\n", ret);
++	else
++		afe->tfadsp_tx_started = false;
++}
++
++/* The amplifiers' current feedback, on SD0 of the same bus as the playback. */
++static int q6afe_tfadsp_start_feedback(struct q6afe_port *rx)
++{
++	struct q6afe *afe = rx->afe;
++	struct q6afe_port *tx = afe->tfadsp_tx;
++	int ret;
++
++	q6afe_tfadsp_stop_feedback(afe);
++	if (afe->tfadsp_tx_started)
++		return -EBUSY;
++	if (!tx) {
++		tx = __q6afe_port_get(afe, afe->dev, TERTIARY_MI2S_TX);
++		if (IS_ERR(tx))
++			return PTR_ERR(tx);
++		afe->tfadsp_tx = tx;
++	}
++	tx->port_cfg = rx->port_cfg;
++	tx->port_cfg.i2s_cfg.channel_mode = AFE_PORT_I2S_SD0;
++
++	/* The DSP refuses to start the port if the module is enabled first. */
++	ret = q6afe_tfadsp_set_topology(tx, AFE_TOPOLOGY_ID_TFADSP_TX);
++	ret = ret ?: q6afe_port_start(tx);
++	if (ret)
++		return ret;
++	afe->tfadsp_tx_started = true;
++	ret = q6afe_tfadsp_send_config(tx, AFE_MODULE_ID_TFADSP_TX);
++	if (ret) {
++		q6afe_tfadsp_disable(tx, AFE_MODULE_ID_TFADSP_TX);
++		q6afe_tfadsp_stop_feedback(afe);
++	}
++
++	return ret;
++}
++
++/*
++ * Called before the playback port is configured. Protection runs only complete: with this unit's
++ * calibration, the current feedback and the whole stock table. A failure is not fatal: the module
++ * is disabled and the port plays without speaker processing, as on a kernel without this code.
++ */
++static void q6afe_tfadsp_prepare(struct q6afe_port *port)
++{
++	struct q6afe *afe = port->afe;
++	int ret;
++
++	port->tfadsp = false;
++	if (port->id != AFE_PORT_ID_TERTIARY_MI2S_RX ||
++	    !of_machine_is_compatible("realme,bitra"))
++		return;
++	if (!afe->tfadsp_fw) {
++		if (request_firmware(&afe->tfadsp_fw, TFADSP_FIRMWARE, afe->dev))
++			return;
++		if (q6afe_tfadsp_check_firmware(afe->tfadsp_fw)) {
++			dev_err(afe->dev, "tfadsp: bad firmware file\n");
++			release_firmware(afe->tfadsp_fw);
++			afe->tfadsp_fw = NULL;
++			return;
++		}
++	}
++	if (!q6afe_tfadsp_calibrated()) {
++		dev_warn(afe->dev, "tfadsp: no speaker calibration, not used\n");
++		return;
++	}
++
++	ret = q6afe_tfadsp_set_topology(port, AFE_TOPOLOGY_ID_TFADSP_RX);
++	if (ret)
++		goto err;
++	ret = q6afe_tfadsp_start_feedback(port);
++	ret = ret ?: q6afe_tfadsp_send_config(port, AFE_MODULE_ID_TFADSP_RX);
++	ret = ret ?: q6afe_tfadsp_send_calibration(port);
++	if (ret) {
++		q6afe_tfadsp_disable(port, AFE_MODULE_ID_TFADSP_RX);
++		q6afe_tfadsp_stop_feedback(afe);
++		goto err;
++	}
++	port->tfadsp = true;
++	dev_info(afe->dev, "tfadsp: speaker processing set up, feedback at %u bits\n",
++		 afe->tfadsp_tx->port_cfg.i2s_cfg.bit_width);
++	return;
++err:
++	dev_warn(afe->dev, "tfadsp: not set up: %d\n", ret);
++}
++
+ int q6afe_port_start(struct q6afe_port *port)
+ {
+ 	struct afe_port_cmd_device_start *start;
+@@ -1686,13 +1930,16 @@ int q6afe_port_start(struct q6afe_port *port)
+ 	int pkt_size;
+ 	void *p;
+ 
++	if (port->id == AFE_PORT_ID_TERTIARY_MI2S_RX)
++		q6afe_tfadsp_prepare(port);
++
+ 	ret  = q6afe_port_set_param_v2(port, &port->port_cfg, param_id,
+ 				       AFE_MODULE_AUDIO_DEV_INTERFACE,
+ 				       sizeof(port->port_cfg));
+ 	if (ret) {
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
+-		return ret;
++		goto err_feedback;
+ 	}
+ 
+ 	if (port->scfg) {
+@@ -1702,14 +1949,16 @@ int q6afe_port_start(struct q6afe_port *port)
+ 		if (ret) {
+ 			dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
+-			return ret;
++			goto err_feedback;
+ 		}
+ 	}
+ 
+ 	pkt_size = APR_HDR_SIZE + sizeof(*start);
+ 	p = kzalloc(pkt_size, GFP_KERNEL);
+-	if (!p)
+-		return -ENOMEM;
++	if (!p) {
++		ret = -ENOMEM;
++		goto err_feedback;
++	}
+ 
+ 	pkt = p;
+ 	start = p + APR_HDR_SIZE;
+@@ -1729,8 +1978,16 @@ int q6afe_port_start(struct q6afe_port *port)
+ 	if (ret)
+ 		dev_err(afe->dev, "AFE enable for port 0x%x failed %d\n",
+ 			port_id, ret);
++	/* stock sends the calibration again once the port runs */
++	else if (port->tfadsp && q6afe_tfadsp_send_calibration(port))
++		q6afe_tfadsp_disable(port, AFE_MODULE_ID_TFADSP_RX);
+ 
+ 	kfree(pkt);
++	if (!ret)
++		return 0;
++err_feedback:
++	if (port_id == AFE_PORT_ID_TERTIARY_MI2S_RX)
++		q6afe_tfadsp_stop_feedback(afe);
+ 	return ret;
+ }
+ EXPORT_SYMBOL_GPL(q6afe_port_start);
+@@ -1744,10 +2001,10 @@ EXPORT_SYMBOL_GPL(q6afe_port_start);
+  * Return: Will be an error pointer on error or a valid afe port
+  * on success.
+  */
+-struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id)
++static struct q6afe_port *__q6afe_port_get(struct q6afe *afe, struct device *dev,
++					   int id)
+ {
+ 	int port_id;
+-	struct q6afe *afe = dev_get_drvdata(dev->parent);
+ 	struct q6afe_port *port;
+ 	unsigned long flags;
+ 	int cfg_type;
+@@ -1833,6 +2090,11 @@ struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id)
+ 	return port;
+ 
+ }
++
++struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id)
++{
++	return __q6afe_port_get(dev_get_drvdata(dev->parent), dev, id);
++}
+ EXPORT_SYMBOL_GPL(q6afe_port_get_from_id);
+ 
+ /**
+@@ -1925,10 +2187,20 @@ int q6afe_vote_lpass_core_hw(struct device *dev, uint32_t hw_block_id,
+ }
+ EXPORT_SYMBOL(q6afe_vote_lpass_core_hw);
+ 
++static void q6afe_tfadsp_release(void *data)
++{
++	struct q6afe *afe = data;
++
++	if (afe->tfadsp_tx)
++		q6afe_port_put(afe->tfadsp_tx);
++	release_firmware(afe->tfadsp_fw);
++}
++
+ static int q6afe_probe(struct apr_device *adev)
+ {
+ 	struct q6afe *afe;
+ 	struct device *dev = &adev->dev;
++	int ret;
+ 
+ 	afe = devm_kzalloc(dev, sizeof(*afe), GFP_KERNEL);
+ 	if (!afe)
+@@ -1944,6 +2216,11 @@ static int q6afe_probe(struct apr_device *adev)
+ 
+ 	dev_set_drvdata(dev, afe);
+ 
++	/* registered first, so that it runs after the DAI devices are gone */
++	ret = devm_add_action_or_reset(dev, q6afe_tfadsp_release, afe);
++	if (ret)
++		return ret;
++
+ 	return devm_of_platform_populate(dev);
+ }
+ 
+diff --git a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
+index a29abe4ce..52221bd44 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.h
++++ b/sound/soc/qcom/qdsp6/q6afe.h
+@@ -247,6 +247,7 @@ struct q6afe_port;
+ 
+ struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id);
+ int q6afe_port_start(struct q6afe_port *port);
++void q6afe_tfadsp_set_re25(unsigned int channel, u16 mohm);
+ int q6afe_port_stop(struct q6afe_port *port);
+ void q6afe_port_put(struct q6afe_port *port);
+ int q6afe_get_port_id(int index);
 diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
 index bf093393b..9e8ee53aa 100644
 --- a/sound/soc/qcom/qdsp6/q6asm-dai.c
@@ -484,3 +2063,53 @@ index 519e1b3a3..6fafda5bd 100644
  int q6asm_unmap_memory_regions(unsigned int dir, struct audio_client *ac);
 +int q6asm_get_hw_pointer(struct audio_client *ac, unsigned int dir);
  #endif /* __Q6_ASM_H__ */
+diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
+index ce5b00592..0eec8bec2 100644
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -3,6 +3,7 @@
+ 
+ #include <dt-bindings/sound/qcom,q6afe.h>
+ #include <linux/module.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <sound/soc.h>
+ #include <sound/soc-dapm.h>
+@@ -18,6 +19,13 @@
+ 
+ #define MI2S_BCLK_RATE		1536000
+ 
++/* realme GT Neo 2: the speaker amplifiers use 24 bits in 32-bit slots, as their feedback needs. */
++static bool sm8250_is_bitra_speaker(struct snd_soc_pcm_runtime *rtd)
++{
++	return snd_soc_rtd_to_cpu(rtd, 0)->id == TERTIARY_MI2S_RX &&
++	       of_machine_is_compatible("realme,bitra");
++}
++
+ struct sm8250_snd_data {
+ 	bool stream_prepared[AFE_PORT_MAX];
+ 	struct snd_soc_card *card;
+@@ -67,7 +75,12 @@ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 
+ 	rate->min = rate->max = 48000;
+ 	channels->min = channels->max = 2;
+-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++	if (sm8250_is_bitra_speaker(rtd)) {
++		snd_mask_none(fmt);
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S24_LE);
++	} else {
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++	}
+ 
+ 	return 0;
+ }
+@@ -101,7 +114,8 @@ static int sm8250_snd_startup(struct snd_pcm_substream *substream)
+ 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+ 		snd_soc_dai_set_sysclk(cpu_dai,
+ 			Q6AFE_LPASS_CLK_ID_TER_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
++			sm8250_is_bitra_speaker(rtd) ? 2 * MI2S_BCLK_RATE : MI2S_BCLK_RATE,
++			SNDRV_PCM_STREAM_PLAYBACK);
+ 		snd_soc_dai_set_fmt(cpu_dai, fmt);
+ 		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+ 		break;

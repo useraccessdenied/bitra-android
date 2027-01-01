@@ -1,0 +1,12 @@
+type vendor_bitra_ssc, domain;
+type vendor_bitra_ssc_exec, exec_type, vendor_file_type, file_type;
+type vendor_bitra_sdsp_device, dev_type;
+type vendor_bitra_ssc_data_file, file_type, data_file_type;
+init_daemon_domain(vendor_bitra_ssc)
+
+allow vendor_bitra_ssc vendor_bitra_sdsp_device:chr_file { open read write getattr ioctl };
+allowxperm vendor_bitra_ssc vendor_bitra_sdsp_device:chr_file ioctl { 0x5203 0x5206 0x5208 };
+r_dir_file(vendor_bitra_ssc, vendor_configs_file)
+allow vendor_bitra_ssc vendor_data_file:dir search;
+allow vendor_bitra_ssc vendor_bitra_ssc_data_file:dir create_dir_perms;
+allow vendor_bitra_ssc vendor_bitra_ssc_data_file:file create_file_perms;

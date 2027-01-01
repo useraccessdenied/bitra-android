@@ -35,11 +35,14 @@ uint32_t colorToBrightness(int32_t color) {
 
 constexpr double kGamma = 2.2;
 
-// 0 stays off, 1..255 follows a gamma curve onto 1..max (2047 on bitra).
+// Anything on stays visible; the composer uses the same floor.
+constexpr uint32_t kMinOnLevel = 16;
+
+// 0 stays off, 1..255 follows a gamma curve onto kMinOnLevel..max (max is 2047 on bitra).
 uint32_t scaleBrightness(uint32_t value, uint32_t max) {
     if (value == 0) return 0;
     const double level = std::pow(value / 255.0, kGamma) * max;
-    return std::clamp<uint32_t>(static_cast<uint32_t>(std::lround(level)), 1, max);
+    return std::clamp<uint32_t>(static_cast<uint32_t>(std::lround(level)), std::min(kMinOnLevel, max), max);
 }
 
 }  // namespace

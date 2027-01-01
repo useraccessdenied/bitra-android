@@ -91,6 +91,19 @@ PRODUCT_PACKAGES += \
     $(call bitra-hal,thermal,android.hardware.thermal-service.bitra,com.android.hardware.thermal) \
     $(call bitra-hal,sensors,android.hardware.sensors-service.bitra)
 
+# Owner-only sensor bundle. The symlink resolves outside the source checkout.
+ifneq ($(filter sensors,$(BITRA_HALS)),)
+BITRA_SSC := vendor/bitra-ssc-local
+ifeq ($(wildcard $(BITRA_SSC)/seed/sns_reg_version),)
+$(error Stage this handset's bundle with $(LOCAL_DEVICE)/stage_ssc.py first)
+endif
+BITRA_SSC_FILES := $(wildcard $(BITRA_SSC)/config/*.json $(BITRA_SSC)/socinfo/* \
+    $(BITRA_SSC)/sns_reg_config $(BITRA_SSC)/seed/sns_reg_version $(BITRA_SSC)/seed/registry/*)
+PRODUCT_PACKAGES += hexagonrpcd-bitra
+PRODUCT_COPY_FILES += $(foreach f,$(BITRA_SSC_FILES),$(f):$(TARGET_COPY_OUT_VENDOR)/etc/bitra-ssc/$(patsubst $(BITRA_SSC)/%,%,$(f)))
+PRODUCT_COPY_FILES += $(foreach t,gyroscope light proximity stepcounter stepdetector,frameworks/native/data/etc/android.hardware.sensor.$(t).xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.$(t).xml)
+endif
+
 # Software security HALs, DRM, memtrack
 PRODUCT_PACKAGES += \
     android.hardware.drm-service.clearkey \
@@ -151,7 +164,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/audio/audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_policy_configuration.xml \
     $(LOCAL_PATH)/audio/primary_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/primary_audio_policy_configuration.xml
 
-# The example audio HAL sets no routing controls; init.bitra.rc does it with tinymix.
+# init waits for the card. The primary stream worker now owns DPCM routes.
 PRODUCT_PACKAGES += tinymix.vendor
 PRODUCT_PACKAGES += tinyplay
 
@@ -166,3 +179,6 @@ PRODUCT_PRODUCT_PROPERTIES += \
 
 # Suspend guard: wake lock only while USB is attached to a computer
 PRODUCT_COPY_FILES += $(LOCAL_PATH)/init/bitra-wakelock.sh:$(TARGET_COPY_OUT_VENDOR)/bin/bitra-wakelock.sh
+
+# NFC: NXP HAL on the nxp-nci-cdev kernel driver
+include $(LOCAL_DEVICE)/nfc/nfc.mk

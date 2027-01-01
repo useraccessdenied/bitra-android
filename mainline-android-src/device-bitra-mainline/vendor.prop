@@ -40,3 +40,4 @@ ro.radio.noril=yes
 ro.audio.usb.period_us=10666
 ro.hardware.audio.tinyalsa.period_count=8
 ro.vendor.audio.hw_paced_output=true
+ro.vendor.audio.bitra_routes=true

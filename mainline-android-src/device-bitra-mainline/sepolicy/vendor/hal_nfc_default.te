@@ -1,0 +1,9 @@
+# /data/vendor/nfc: configuration state and debug logs of the NXP HAL
+allow hal_nfc_default vendor_nfc_data_file:dir create_dir_perms;
+allow hal_nfc_default vendor_nfc_data_file:file create_file_perms;
+
+set_prop(hal_nfc_default, vendor_nfc_prop)
+
+# INxpNfc
+allow hal_nfc_default vendor_hal_nxpnfc_service:service_manager { add find };
+allow nfc vendor_hal_nxpnfc_service:service_manager find;

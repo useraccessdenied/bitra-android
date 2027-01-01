@@ -3,6 +3,7 @@
 
 Phone in Android (adb) -> RAM-boot the rescue system -> write the changed blocks of `super` -> verify every partition
 extent and the metadata by sha256 -> reboot into the installed Android.  releases/super-on-phone.raw records the result.
+A run cut short while writing is finished with --resume (same images, every block rewritten from the old state).
 """
 import hashlib, re, subprocess, sys, time
 from pathlib import Path
@@ -47,6 +48,25 @@ def extents(raw):
     return ext
 
 
+def stale(state, new):
+    """STATE, with every block that NEW claims and STATE did not made to differ, so that it gets written.
+
+    Outside STATE's partitions the phone holds old leftovers, not the zeros of the image file.
+    """
+    have = [(start, start + n) for _, start, n in extents(state)]
+    copy = state.with_name("super-diff-base.raw")
+    run("cp", "--reflink=auto", state, copy)
+    with open(copy, "r+b") as f, open(new, "rb") as src:
+        for _, start, n in extents(new):
+            for b in range(start, start + n):
+                if not any(lo <= b < hi for lo, hi in have):
+                    src.seek(b * 4096)
+                    data = src.read(4096)
+                    f.seek(b * 4096)
+                    f.write(bytes([data[0] ^ 0xff]) + data[1:])
+    return copy
+
+
 def verify(raw):
     ext = extents(raw)
     cmd = "; ".join("echo %s $(dd if=/dev/disk/by-partlabel/super bs=4096 skip=%d count=%d 2>/dev/null | sha256sum)" % e for e in ext)
@@ -62,10 +82,7 @@ def verify(raw):
     return ok
 
 
-def main():
-    dest = A / "releases/a17-super-cycle"
-    run(sys.executable, A / "scripts/mksuper.py", dest, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    run(HOST / "simg2img", dest / "super.img", NEW)
+def boot_rescue():
     rescue = A / "releases/a17-ncm-debug/rescue.img"
     digest = hashlib.sha256(rescue.read_bytes()).hexdigest()
     with open(rescue, "rb") as f:
@@ -74,7 +91,22 @@ def main():
     wait("fastboot", "fastboot -- devices", "e71c1ddc", 30, 4)
     assert '"ok": true' in agent("ramboot rescue.img")
     wait("rescue", "state", '"mode": "linux"')
-    run(sys.executable, "-u", A.parent / "port/scripts/super_update.py", STATE, NEW)
+
+
+def main():
+    """--resume: an earlier run stopped while writing; the phone is still in the rescue system."""
+    resume = "--resume" in sys.argv
+    dest = A / "releases/a17-super-cycle"
+    if not resume:
+        run(sys.executable, A / "scripts/mksuper.py", dest, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    run(HOST / "simg2img", dest / "super.img", NEW)
+    if resume:
+        assert '"mode": "linux"' in agent("state"), "resume needs the phone in the rescue system"
+    else:
+        boot_rescue()
+    base = stale(STATE, NEW)
+    run(sys.executable, "-u", A.parent / "port/scripts/super_update.py", base, NEW)
+    base.unlink()
     if not verify(NEW):
         sys.exit("super does not match; the phone stays in the rescue system")
     NEW.replace(STATE)

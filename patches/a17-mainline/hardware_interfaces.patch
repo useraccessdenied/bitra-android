@@ -1,3 +1,49 @@
+diff --git a/audio/aidl/default/Android.bp b/audio/aidl/default/Android.bp
+index f46c2ee..a63281d 100644
+--- a/audio/aidl/default/Android.bp
++++ b/audio/aidl/default/Android.bp
+@@ -75,6 +75,7 @@ cc_library {
+         "bluetooth/ModuleBluetooth.cpp",
+         "bluetooth/StreamBluetooth.cpp",
+         "deprecated/StreamSwitcher.cpp",
++        "primary/BitraRoutes.cpp",
+         "primary/PrimaryMixer.cpp",
+         "primary/StreamPrimary.cpp",
+         "r_submix/ModuleRemoteSubmix.cpp",
+diff --git a/audio/aidl/default/ModulePrimary.cpp b/audio/aidl/default/ModulePrimary.cpp
+index 9e4e9e7..584cbfe 100644
+--- a/audio/aidl/default/ModulePrimary.cpp
++++ b/audio/aidl/default/ModulePrimary.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include "core-impl/Configuration.h"
+ #include "core-impl/ModulePrimary.h"
++#include "core-impl/BitraRoutes.h"
+ #include "core-impl/StreamMmapStub.h"
+ #include "core-impl/StreamOffloadStub.h"
+ #include "core-impl/StreamPrimary.h"
+@@ -45,6 +46,21 @@ using aidl::android::media::audio::common::MicrophoneInfo;
+ 
+ namespace aidl::android::hardware::audio::core {
+ 
++ndk::ScopedAStatus ModulePrimary::setMicMute(bool mute) {
++    auto result = Module::setMicMute(mute);
++    if (result.isOk() && bitra::enabled()) bitra::micMuted.store(mute);
++    return result;
++}
++
++ndk::ScopedAStatus ModulePrimary::populateConnectedDevicePort(AudioPort* port, int32_t nextPortId) {
++    // Fixed primary mix profiles also serve passive analog accessories.
++    if (bitra::enabled() && port->ext.getTag() == AudioPortExt::device &&
++        bitra::analog(port->ext.get<AudioPortExt::device>().device)) {
++        return ndk::ScopedAStatus::ok();
++    }
++    return Module::populateConnectedDevicePort(port, nextPortId);
++}
++
+ ndk::ScopedAStatus ModulePrimary::getTelephony(std::shared_ptr<ITelephony>* _aidl_return) {
+     if (!mTelephony) {
+         mTelephony = ndk::SharedRefBase::make<Telephony>();
 diff --git a/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp b/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
 index 3738f30..0522999 100644
 --- a/audio/aidl/default/alsa/StreamAlsaMonoPipe.cpp
@@ -48,6 +94,54 @@ index 3738f30..0522999 100644
              LOG(VERBOSE) << __func__ << ": writing into sink " << i;
              ssize_t framesWritten = mSinks[i]->write(buffer, frameCount);
              LOG_IF(FATAL, framesWritten < 0) << "Error writing into the pipe: " << framesWritten;
+diff --git a/audio/aidl/default/include/core-impl/BitraRoutes.h b/audio/aidl/default/include/core-impl/BitraRoutes.h
+new file mode 100644
+index 0000000..9056b57
+--- /dev/null
++++ b/audio/aidl/default/include/core-impl/BitraRoutes.h
+@@ -0,0 +1,28 @@
++// SPDX-License-Identifier: Apache-2.0
++#pragma once
++
++#include <atomic>
++
++#include <aidl/android/media/audio/common/AudioDevice.h>
++#include <android-base/properties.h>
++
++namespace aidl::android::hardware::audio::core::bitra {
++
++using Type = ::aidl::android::media::audio::common::AudioDeviceType;
++inline std::atomic<bool> micMuted{false};
++
++inline bool enabled() {
++    static const bool enabled = ::android::base::GetBoolProperty("ro.vendor.audio.bitra_routes", false);
++    return enabled;
++}
++
++inline bool analog(const ::aidl::android::media::audio::common::AudioDevice& device) {
++    using Desc = ::aidl::android::media::audio::common::AudioDeviceDescription;
++    const auto type = device.type.type;
++    return device.type.connection == Desc::CONNECTION_ANALOG &&
++           (type == Type::IN_HEADSET || type == Type::OUT_HEADSET || type == Type::OUT_HEADPHONE);
++}
++
++bool route(Type type);
++
++}  // namespace aidl::android::hardware::audio::core::bitra
+diff --git a/audio/aidl/default/include/core-impl/ModulePrimary.h b/audio/aidl/default/include/core-impl/ModulePrimary.h
+index 0d2bf67..971d5f1 100644
+--- a/audio/aidl/default/include/core-impl/ModulePrimary.h
++++ b/audio/aidl/default/include/core-impl/ModulePrimary.h
+@@ -30,6 +30,9 @@ class ModulePrimary final : public Module {
+             ::aidl::android::media::audio::common::FlushFromFrameSupport* _aidl_return) override;
+ 
+   protected:
++    ndk::ScopedAStatus setMicMute(bool mute) override;
++    ndk::ScopedAStatus populateConnectedDevicePort(
++            ::aidl::android::media::audio::common::AudioPort* port, int32_t nextPortId) override;
+     ndk::ScopedAStatus getTelephony(std::shared_ptr<ITelephony>* _aidl_return) override;
+ 
+     ndk::ScopedAStatus calculateBufferSizeFrames(
 diff --git a/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h b/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
 index 98f4d3b..ead1d52 100644
 --- a/audio/aidl/default/include/core-impl/StreamAlsaMonoPipe.h
@@ -60,11 +154,250 @@ index 98f4d3b..ead1d52 100644
      ::android::NBAIO_Format getPipeFormat() const;
      ::android::sp<::android::MonoPipe> makeSink(bool writeCanBlock);
      ::android::sp<::android::MonoPipeReader> makeSource(::android::MonoPipe* pipe);
+diff --git a/audio/aidl/default/include/core-impl/StreamPrimary.h b/audio/aidl/default/include/core-impl/StreamPrimary.h
+index 87dcc3b..929f7d1 100644
+--- a/audio/aidl/default/include/core-impl/StreamPrimary.h
++++ b/audio/aidl/default/include/core-impl/StreamPrimary.h
+@@ -21,6 +21,7 @@
+ 
+ #include <android-base/thread_annotations.h>
+ 
++#include "BitraRoutes.h"
+ #include "DriverStubImpl.h"
+ #include "StreamAlsaMonoPipe.h"
+ #include "primary/PrimaryMixer.h"
+@@ -74,7 +75,11 @@ class StreamPrimary : public StreamAlsaMonoPipe {
+     mutable std::mutex mLock;
+     AlsaDeviceId mAlsaDeviceId GUARDED_BY(mLock) = kStubDeviceId;
+ 
++    // A new audio patch may change the route without changing the PCM.
++    std::atomic<bitra::Type> mRequestedRoute{bitra::Type::NONE};
++
+     // Used by the worker thread only.
++    bitra::Type mCurrentRoute = bitra::Type::NONE;
+     AlsaDeviceId mCurrAlsaDeviceId = kStubDeviceId;
+ };
+ 
+diff --git a/audio/aidl/default/primary/BitraRoutes.cpp b/audio/aidl/default/primary/BitraRoutes.cpp
+new file mode 100644
+index 0000000..325571d
+--- /dev/null
++++ b/audio/aidl/default/primary/BitraRoutes.cpp
+@@ -0,0 +1,142 @@
++// SPDX-License-Identifier: Apache-2.0
++#define LOG_TAG "AHAL_BitraRoutes"
++#include <Log.h>
++#include <memory>
++#include <tinyalsa/mixer.h>
++
++#include "core-impl/BitraRoutes.h"
++
++namespace aidl::android::hardware::audio::core::bitra {
++namespace {
++
++// ALSA names come from q6routing, the LPASS macros and WCD938x.
++// In particular, the WCD SoundWire switches are separate from DAPM.
++class Controls {
++  public:
++    explicit Controls(mixer* card) : mCard(card) {}
++
++    bool set(const char* name, int value) const {
++        auto* ctl = mixer_get_ctl_by_name(mCard, name);
++        if (!ctl || mixer_ctl_set_value(ctl, 0, value) != 0) {
++            LOG(ERROR) << "Cannot set " << name << " = " << value;
++            return false;
++        }
++        return true;
++    }
++
++    bool select(const char* name, const char* value) const {
++        auto* ctl = mixer_get_ctl_by_name(mCard, name);
++        if (!ctl || mixer_ctl_set_enum_by_string(ctl, value) != 0) {
++            LOG(ERROR) << "Cannot select " << name << " = " << value;
++            return false;
++        }
++        return true;
++    }
++
++    // For the plain speaker route: a kernel without the control leaves the amp enabled by default.
++    bool setIfPresent(const char* name, int value) const {
++        if (!mixer_get_ctl_by_name(mCard, name)) {
++            LOG(WARNING) << "No control " << name;
++            return true;
++        }
++        return set(name, value);
++    }
++
++    bool capture(bool headset) const {
++        // TX3 is the only wired WCD capture BE here. Feed both decimators
++        // from ADC2 for a mono headset. Always clear the unused ADC bits.
++        constexpr auto tx = "MultiMedia2 Mixer TX_CODEC_DMA_TX_3";
++        if (!set(tx, 0) || !set("ADC1_MIXER Switch", 0) || !set("ADC2_MIXER Switch", 0) ||
++            !set("ADC3_MIXER Switch", 0) || !set("ADC4_MIXER Switch", 0) ||
++            !set("ADC1 Switch", 0) || !set("ADC2 Switch", 0) ||
++            !set("ADC3 Switch", 0) || !set("ADC4 Switch", 0)) return false;
++
++        if (headset) {
++            if (!select("HDR12 MUX", "NO_HDR12") || !select("ADC2 MUX", "INP2") ||
++                !select("TX1 MODE", "ADC_NORMAL") || !set("ADC2 Volume", 10) ||
++                !set("ADC2 Switch", 1) || !set("ADC2_MIXER Switch", 1)) return false;
++        } else {
++            if (!select("ADC4 MUX", "INP5") || !select("TX0 MODE", "ADC_NORMAL") ||
++                !select("TX3 MODE", "ADC_NORMAL") || !set("ADC1 Volume", 12) ||
++                !set("ADC4 Volume", 12) || !set("ADC1 Switch", 1) || !set("ADC4 Switch", 1) ||
++                !set("ADC1_MIXER Switch", 1) || !set("ADC4_MIXER Switch", 1)) return false;
++        }
++        return select("TX SMIC MUX0", headset ? "ADC1" : "ADC0") &&
++               select("TX SMIC MUX1", headset ? "ADC1" : "ADC3") &&
++               select("TX DEC0 MUX", "SWR_MIC") && select("TX DEC1 MUX", "SWR_MIC") &&
++               set("TX_DEC0 Volume", 84) && set("TX_DEC1 Volume", 84) &&
++               set("TX_AIF1_CAP Mixer DEC0", 1) && set("TX_AIF1_CAP Mixer DEC1", 1) &&
++               set(tx, 1);
++    }
++
++    bool playback(Type type) const {
++        constexpr auto tert = "TERT_MI2S_RX Audio Mixer MultiMedia1";
++        constexpr auto rx = "RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia1";
++        const bool wired = type == Type::OUT_HEADSET || type == Type::OUT_HEADPHONE;
++        // Break before make. A failed receiver or headset setup must never
++        // fall back to playing the buffer through the loudspeakers.
++        if (!wired) {
++            auto* ctl = mixer_get_ctl_by_name(mCard, rx);
++            if (ctl && mixer_ctl_get_value(ctl, 0) > 0) {
++                if (!set(rx, 0)) return false;
++                // The headphone path is disconnected now; the rest of its teardown is best effort.
++                for (const char* name : {"HPHL_RDAC Switch", "HPHR_RDAC Switch", "HPHL Switch",
++                                         "HPHR Switch", "CLSH Switch"}) {
++                    set(name, 0);
++                }
++                select("RX_MACRO RX0 MUX", "ZERO");
++                select("RX_MACRO RX1 MUX", "ZERO");
++            }
++            const bool speaker = type == Type::OUT_SPEAKER;
++            const bool amps = speaker ? setIfPresent("Bottom Speaker Playback Switch", 1) &&
++                                                setIfPresent("Top Speaker Playback Switch", 1)
++                                      : set("Bottom Speaker Playback Switch", 0) &&
++                                                set("Top Speaker Playback Switch", 1);
++            return amps && set(tert, 1);
++        }
++        if (!set(tert, 0) || !set("Bottom Speaker Playback Switch", 0) ||
++            !set("Top Speaker Playback Switch", 0)) return false;
++        return select("RX HPH Mode", "CLS_H_HIFI") &&
++               select("RX_MACRO RX0 MUX", "AIF1_PB") &&
++               select("RX_MACRO RX1 MUX", "AIF1_PB") &&
++               select("RX INT0_1 MIX1 INP0", "RX0") &&
++               select("RX INT1_1 MIX1 INP0", "RX1") &&
++               select("RX INT0 DEM MUX", "CLSH_DSM_OUT") &&
++               select("RX INT1 DEM MUX", "CLSH_DSM_OUT") &&
++               set("RX_COMP1 Switch", 0) && set("RX_COMP2 Switch", 0) &&
++               set("HPHL_COMP Switch", 0) && set("HPHR_COMP Switch", 0) &&
++               set("RX_RX0 Digital Volume", 64) && set("RX_RX1 Digital Volume", 64) &&
++               set("HPHL Volume", 8) && set("HPHR Volume", 8) &&
++               set("CLSH Switch", 1) && set("HPHL Switch", 1) && set("HPHR Switch", 1) &&
++               set("HPHL_RDAC Switch", 1) && set("HPHR_RDAC Switch", 1) && set(rx, 1);
++    }
++
++  private:
++    mixer* const mCard;
++};
++}  // namespace
++
++bool route(Type type) {
++    std::unique_ptr<mixer, decltype(&mixer_close)> card(mixer_open(0), mixer_close);
++    if (!card) {
++        LOG(ERROR) << "Cannot open mixer 0";
++        return false;
++    }
++    Controls controls(card.get());
++    LOG(INFO) << "Routing " << toString(type);
++    switch (type) {
++        case Type::IN_MICROPHONE:
++        case Type::IN_MICROPHONE_BACK:
++        case Type::IN_HEADSET:
++            return controls.capture(type == Type::IN_HEADSET);
++        case Type::OUT_SPEAKER:
++        case Type::OUT_SPEAKER_EARPIECE:
++        case Type::OUT_HEADPHONE:
++        case Type::OUT_HEADSET:
++            return controls.playback(type);
++        default:
++            return false;
++    }
++}
++
++}  // namespace aidl::android::hardware::audio::core::bitra
 diff --git a/audio/aidl/default/primary/StreamPrimary.cpp b/audio/aidl/default/primary/StreamPrimary.cpp
-index ac0d302..66a71aa 100644
+index ac0d302..7b72d18 100644
 --- a/audio/aidl/default/primary/StreamPrimary.cpp
 +++ b/audio/aidl/default/primary/StreamPrimary.cpp
-@@ -108,7 +108,11 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+@@ -75,8 +75,10 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+     {
+         std::lock_guard l(mLock);
+         isStub = mAlsaDeviceId == kStubDeviceId;
+-        shutdownAlsaStream =
+-                mCurrAlsaDeviceId != mAlsaDeviceId && mCurrAlsaDeviceId != kStubDeviceId;
++        const auto route = mRequestedRoute.load();
++        shutdownAlsaStream = (mCurrAlsaDeviceId != mAlsaDeviceId || route != mCurrentRoute) &&
++                             mCurrAlsaDeviceId != kStubDeviceId;
++        mCurrentRoute = route;
+         mCurrAlsaDeviceId = mAlsaDeviceId;
+     }
+     if (shutdownAlsaStream) {
+@@ -85,6 +87,15 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+     if (isStub) {
+         return mStubDriver.start();
+     }
++    if (bitra::enabled() && mAlsaDeviceProxies.empty()) {
++        if (!mConfig || mConfig->format != PCM_FORMAT_S16_LE || mConfig->channels != 2 ||
++            mConfig->rate != 48000 || !bitra::route(mCurrentRoute)) {
++            return ::android::NO_INIT;
++        }
++        // Blocking reads supply their own clock. Do not start the emulator
++        // pipe thread or insert silence when an input period arrives late.
++        if (mIsInput) return openDeviceProxies(&mAlsaDeviceProxies);
++    }
+     RETURN_STATUS_IF_ERROR(StreamAlsaMonoPipe::start());
+     mStartTimeNs = ::android::uptimeNanos();
+     mFramesSinceStart = 0;
+@@ -94,9 +105,37 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
+ 
+ ::android::status_t StreamPrimary::transfer(void* buffer, size_t frameCount,
+                                             size_t* actualFrameCount, int32_t* latencyMs) {
++    if (bitra::enabled() && mRequestedRoute.load() != mCurrentRoute) {
++        // Close the old PCM on its owner thread before any new mixer writes.
++        RETURN_STATUS_IF_ERROR(start());
++    }
+     if (isStubStreamOnWorker()) {
+         return mStubDriver.transfer(buffer, frameCount, actualFrameCount, latencyMs);
+     }
++    if (bitra::enabled()) {
++        if (mAlsaDeviceProxies.empty()) return ::android::NO_INIT;
++        if (mIsInput) {
++            auto* pcm = mAlsaDeviceProxies.front().get();
++            const size_t bytes = frameCount * mFrameSizeBytes;
++            if (int err = proxy_read_with_retries(pcm, buffer, bytes, mReadWriteRetries); err) {
++                LOG(ERROR) << "MM2 capture failed: " << err;
++                return ::android::INVALID_OPERATION;
++            }
++            if (bitra::micMuted.load()) memset(buffer, 0, bytes);
++            *actualFrameCount = frameCount;
++            *latencyMs = proxy_get_latency(pcm);
++            return ::android::OK;
++        }
++        if (mCurrentRoute == AudioDeviceType::OUT_SPEAKER_EARPIECE) {
++            // Bring-up receiver profile: mono average at 1/64 (-36.1 dB)
++            // in slot 0. Slot 1 stays silent even with the bottom amp gated.
++            auto* samples = static_cast<int16_t*>(buffer);
++            for (size_t i = 0; i < frameCount; ++i) {
++                samples[2 * i] = (samples[2 * i] + samples[2 * i + 1]) / 128;
++                samples[2 * i + 1] = 0;
++            }
++        }
++    }
+     // This is a workaround for the emulator implementation which has a host-side buffer
+     // and is not being able to achieve real-time behavior similar to ADSPs (b/302587331).
+     if (!mSkipNextTransfer) {
+@@ -108,7 +147,11 @@ StreamPrimary::StreamPrimary(StreamContext* context, const Metadata& metadata)
          if (mIsInput) memset(buffer, 0, frameCount * mFrameSizeBytes);
          mSkipNextTransfer = false;
      }
@@ -77,3 +410,17 @@ index ac0d302..66a71aa 100644
          const long bufferDurationUs =
                  (*actualFrameCount) * MICROS_PER_SECOND / mContext.getSampleRate();
          const auto totalDurationUs =
+@@ -151,7 +194,12 @@ ndk::ScopedAStatus StreamPrimary::setConnectedDevices(const ConnectedDevices& de
+     {
+         const bool useStubDriver = devices.empty() || useStubStream(mIsInput, devices[0]);
+         std::lock_guard l(mLock);
+-        mAlsaDeviceId = useStubDriver ? kStubDeviceId : getCardAndDeviceId(devices);
++        if (bitra::enabled()) {
++            mAlsaDeviceId = useStubDriver ? kStubDeviceId : AlsaDeviceId{0, mIsInput ? 1 : 0};
++            mRequestedRoute.store(useStubDriver ? AudioDeviceType::NONE : devices[0].type.type);
++        } else {
++            mAlsaDeviceId = useStubDriver ? kStubDeviceId : getCardAndDeviceId(devices);
++        }
+     }
+     if (!devices.empty()) {
+         auto streamDataProcessor = getContext().getStreamDataProcessor().lock();

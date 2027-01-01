@@ -13,9 +13,19 @@
 /(vendor|system/vendor)/bin/hw/android\.hardware\.graphics\.allocator-service\.minigbm   u:object_r:hal_graphics_allocator_default_exec:s0
 /(vendor|system/vendor)/lib64/libgallium_dri\.so   u:object_r:same_process_hal_file:s0
 
+/(vendor|system/vendor)/bin/hexagonrpcd-bitra    u:object_r:vendor_bitra_ssc_exec:s0
+/dev/fastrpc-sdsp                               u:object_r:vendor_bitra_sdsp_device:s0
+/dev/bitra-steps(/.*)?                          u:object_r:vendor_bitra_steps_device:s0
+/data/vendor/bitra-ssc(/.*)?                    u:object_r:vendor_bitra_ssc_data_file:s0
+
 # DRM: render nodes for every GL/Vulkan client, card nodes for the composer only.
 # /dev/input, /dev/snd, /dev/iio:device*, /vendor/firmware and /vendor/lib/modules
 # already get the right label from the platform policy.
 /dev/dri(/.*)?                  u:object_r:gpu_device:s0
 /dev/dri/card[0-9]+             u:object_r:graphics_device:s0
 /(vendor|system/vendor)/bin/hw/android\.hardware\.composer\.hwc3-service\.drm   u:object_r:hal_graphics_composer_default_exec:s0
+
+# NFC
+/dev/nxp-nci                    u:object_r:nfc_device:s0
+/data/vendor/nfc(/.*)?          u:object_r:vendor_nfc_data_file:s0
+/(vendor|system/vendor)/bin/hw/android\.hardware\.nfc-service\.nxp   u:object_r:hal_nfc_default_exec:s0

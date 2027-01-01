@@ -1,0 +1,7 @@
+# libnfc-nxp.conf is the unmodified stock file and names the stock driver's node.
+on init
+    symlink /dev/nxp-nci /dev/nq-nci
+
+on post-fs-data
+    mkdir /data/vendor/nfc 0770 nfc nfc
+    mkdir /data/vendor/nfc/debug 0770 nfc nfc

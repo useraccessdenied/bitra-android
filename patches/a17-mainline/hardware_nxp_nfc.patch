@@ -1,0 +1,124 @@
+diff --git a/snxxx/halimpl/dnld/phDnldNfc.cc b/snxxx/halimpl/dnld/phDnldNfc.cc
+index 91a656d..1730e7e 100644
+--- a/snxxx/halimpl/dnld/phDnldNfc.cc
++++ b/snxxx/halimpl/dnld/phDnldNfc.cc
+@@ -19,6 +19,7 @@
+  * Download Interface routines implementation
+  */
+ 
++#include <android-base/properties.h>
+ #include <dlfcn.h>
+ #include <phDnldNfc_Internal.h>
+ #include <phNxpConfig.h>
+@@ -33,6 +34,10 @@
+ #include <phDnldNfc_UpdateSeq.h>
+ #endif
+ 
++bool phDnldNfc_IsDownloadAllowed() {
++  return android::base::GetBoolProperty("ro.vendor.nfc.allow_fw_download", false);
++}
++
+ static void* pFwHandle; /* Global firmware handle*/
+ uint16_t wMwVer = 0;    /* Middleware version no */
+ uint16_t wFwVer = 0;    /* Firmware version no */
+@@ -378,6 +383,7 @@ NFCSTATUS phDnldNfc_ReadLog(pphDnldNfc_Buff_t pData, pphDnldNfc_RspCb_t pNotify,
+ NFCSTATUS phDnldNfc_Write(bool_t bRecoverSeq, pphDnldNfc_Buff_t pData,
+                           pphDnldNfc_RspCb_t pNotify, void* pContext) {
+   NFCSTATUS wStatus = NFCSTATUS_SUCCESS;
++  if (!phDnldNfc_IsDownloadAllowed()) return NFCSTATUS_FAILED;
+   uint8_t* pImgPtr = NULL;
+   uint32_t wLen = 0;
+   phDnldNfc_Buff_t tImgBuff;
+@@ -804,7 +810,8 @@ NFCSTATUS phDnldNfc_InitImgInfo(bool bMinimalFw, bool degradedFwDnld) {
+   NXPLOG_FWDNLD_D("FW Image Length - ImageInfoLen %d", ImageInfoLen);
+   NXPLOG_FWDNLD_D("FW Image Info Pointer - pImageInfo %p", pImageInfo);
+ 
+-  if ((pImageInfo == NULL) || (ImageInfoLen == 0)) {
++  const bool extended = IS_CHIP_TYPE_GE(sn220u) || IS_CHIP_TYPE_EQ(pn560);
++  if (pImageInfo == NULL || ImageInfoLen < (extended ? 796u : 6u)) {
+     NXPLOG_FWDNLD_E(
+         "Image extraction Failed - invalid imginfo or imginfolen!!");
+     wStatus = NFCSTATUS_FAILED;
+@@ -827,7 +834,7 @@ NFCSTATUS phDnldNfc_InitImgInfo(bool bMinimalFw, bool degradedFwDnld) {
+     if ((NULL != gpphDnldContext->nxp_nfc_fw) &&
+         (0 != gpphDnldContext->nxp_nfc_fw_len)) {
+       uint16_t offsetFwMajorNum, offsetFwMinorNum;
+-      if (IS_CHIP_TYPE_GE(sn220u) || IS_CHIP_TYPE_EQ(pn560)) {
++      if (extended) {
+         offsetFwMajorNum = ((uint16_t)(gpphDnldContext->nxp_nfc_fw[795]) << 8U);
+         offsetFwMinorNum = ((uint16_t)(gpphDnldContext->nxp_nfc_fw[794]));
+       } else {
+diff --git a/snxxx/halimpl/dnld/phDnldNfc.h b/snxxx/halimpl/dnld/phDnldNfc.h
+index 9bf8356..4ab327f 100644
+--- a/snxxx/halimpl/dnld/phDnldNfc.h
++++ b/snxxx/halimpl/dnld/phDnldNfc.h
+@@ -135,6 +135,7 @@ extern NFCSTATUS phDnldNfc_Read(pphDnldNfc_Buff_t pData, uint32_t dwRdAddr,
+                                 pphDnldNfc_RspCb_t pNotify, void* pContext);
+ extern NFCSTATUS phDnldNfc_ReadLog(pphDnldNfc_Buff_t pData,
+                                    pphDnldNfc_RspCb_t pNotify, void* pContext);
++bool phDnldNfc_IsDownloadAllowed();
+ extern NFCSTATUS phDnldNfc_Write(bool_t bRecoverSeq, pphDnldNfc_Buff_t pData,
+                                  pphDnldNfc_RspCb_t pNotify, void* pContext);
+ extern NFCSTATUS phDnldNfc_Log(pphDnldNfc_Buff_t pData,
+diff --git a/snxxx/halimpl/hal/phNxpNciHal.cc b/snxxx/halimpl/hal/phNxpNciHal.cc
+index 9a232f5..6f27b0a 100644
+--- a/snxxx/halimpl/hal/phNxpNciHal.cc
++++ b/snxxx/halimpl/hal/phNxpNciHal.cc
+@@ -531,6 +531,7 @@ static NFCSTATUS phNxpNciHal_force_fw_download(uint8_t seq_handler_offset,
+ NFCSTATUS phNxpNciHal_fw_download(uint8_t seq_handler_offset,
+                                   bool bIsNfccDlState) {
+   NFCSTATUS status = NFCSTATUS_SUCCESS;
++  if (!phDnldNfc_IsDownloadAllowed()) return NFCSTATUS_FAILED;
+   phNxpNciHal_UpdateFwStatus(HAL_NFC_FW_UPDATE_START);
+   phNxpNciHal_nfccClockCfgRead();
+ 
+@@ -914,6 +915,7 @@ int phNxpNciHal_MinOpen() {
+   }
+ 
+   do {
++    if (!phDnldNfc_IsDownloadAllowed()) fw_update_req = false;
+     if (fw_update_req && !fw_download_success) {
+       gsIsFwRecoveryRequired = false;
+       status =
+@@ -3429,7 +3431,8 @@ bool phNxpNciHal_UpdateRfMiscSettings() {
+  ******************************************************************************/
+ static void phNxpNciHal_DownloadFw(bool isMinFwVer, bool degradedFwDnld) {
+   NFCSTATUS status = NFCSTATUS_FAILED;
+-  phTmlNfc_IoCtl(phTmlNfc_e_EnableDownloadMode);
++  if (phTmlNfc_IoCtl(phTmlNfc_e_EnableDownloadMode) != NFCSTATUS_SUCCESS)
++    return;
+   if (isMinFwVer) {
+     /* since minimal fw required dlreset to boot in Download mode */
+     status = phNxpNciHal_dlResetInFwDnldMode();
+@@ -4303,6 +4306,7 @@ bool phNxpNciHal_getVerboseLogging() { return nfc_debug_enabled; }
+  *****************************************************************************/
+ 
+ static void phNxpNciHal_check_and_recover_fw() {
++  if (!phDnldNfc_IsDownloadAllowed()) return;
+   NXPLOG_NCIHAL_D("%s: Entry", __func__);
+   uint8_t cmd_reset_nci_rs[] = {0x20, 0x00, 0x01, 0x80};  // switch to DL mode
+   NFCSTATUS status = NFCSTATUS_FAILED;
+diff --git a/snxxx/halimpl/tml/phTmlNfc.cc b/snxxx/halimpl/tml/phTmlNfc.cc
+index 04f117f..1b541c1 100644
+--- a/snxxx/halimpl/tml/phTmlNfc.cc
++++ b/snxxx/halimpl/tml/phTmlNfc.cc
+@@ -19,6 +19,7 @@
+  */
+ 
+ #include <phDal4Nfc_messageQueueLib.h>
++#include <phDnldNfc.h>
+ #include <phNxpConfig.h>
+ #include <phNxpLog.h>
+ #include <phNxpNciHal_utils.h>
+@@ -855,6 +856,11 @@ NFCSTATUS phTmlNfc_WriteAbort(void) {
+ **
+ *******************************************************************************/
+ NFCSTATUS phTmlNfc_IoCtl(phTmlNfc_ControlCode_t eControlCode) {
++  if ((eControlCode == phTmlNfc_e_EnableDownloadMode ||
++       eControlCode == phTmlNfc_e_EnableDownloadModeWithVenRst) &&
++      !phDnldNfc_IsDownloadAllowed())
++    return NFCSTATUS_FAILED;
++
+   NFCSTATUS wStatus = NFCSTATUS_SUCCESS;
+ 
+   if (NULL == gpphTmlNfc_Context) {
